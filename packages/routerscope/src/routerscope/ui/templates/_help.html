@@ -1,0 +1,13 @@
+<details class="help">
+  <summary>Query syntax</summary>
+  <p>Words and filters; every condition must hold on the same line. The newest snapshot of each device is searched unless you add <code>history:yes</code>.</p>
+  <table>
+    <tr><td><code>word</code>, <code>"two words"</code>, <code>-word</code></td><td>contains, phrase, must not contain</td></tr>
+    <tr><td><code>ip:192.0.2.0/24</code>, <code>covers:192.0.2.9</code>, <code>overlaps:...</code></td><td>addresses inside, prefixes containing, either</td></tr>
+    <tr><td><code>mac:aabb.cc00.1122</code>, <code>asn:64500</code>, <code>community:64500:100</code></td><td>typed values, any notation</td></tr>
+    <tr><td><code>iface:Gi0/0/1</code></td><td>an interface, short or long form</td></tr>
+    <tr><td><code>device:PE*</code>, <code>vendor:vrp</code>, <code>kind:config</code>, <code>cmd:"show ip bgp"</code></td><td>which snapshots</td></tr>
+    <tr><td><code>since:7d</code>, <code>until:2026-01-31</code>, <code>history:yes</code></td><td>time (UTC), every stored version</td></tr>
+  </table>
+  <p>A query needs at least one positive condition: <code>device:PE1</code> alone is an error.</p>
+</details>

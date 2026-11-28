@@ -18,6 +18,7 @@ routerscope [--db PATH] [--debug] COMMAND [ARGS]...
 | [`changes`](#changes) | Timeline of changes of a device |
 | [`devices`](#devices) | Devices seen |
 | [`history`](#history) | Stored versions of a device |
+| [`ui`](#ui) | Open the local web UI |
 | `version` | Print the version |
 
 Every command takes `--json` for machine-readable output on **stdout**. Messages for people
@@ -287,3 +288,14 @@ Every stored version, oldest first: `id (12 hex)  time  config|session|output/<c
 importer`. `--json`: `{"device": "PE1", "versions": [{"id", "hostname", "vendor", "kind",
 "command", "captured_at", "size", "line_count", "source": {"kind", "uri", "importer",
 "git_commit"}}]}`.
+
+## ui
+
+```text
+routerscope ui [--port 8765] [--host 127.0.0.1] [--no-browser] [--allow-remote]
+```
+
+Serves the local web UI (search, results, history, diff) on `http://127.0.0.1:8765/` until Ctrl+C
+and opens a browser tab. It never writes to the database and needs one to exist. A non-loopback
+`--host` is refused unless `--allow-remote` is given: the UI has no login. Exit code 2 when the
+database is missing or the port cannot be opened. See [Web UI](ui.md).

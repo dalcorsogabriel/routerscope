@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Devices - routerscope{% endblock %}
+{% block content %}
+<h2>Devices</h2>
+{% if not rows %}
+<p class="hint">Nothing imported yet.</p>
+{% else %}
+<table class="grid">
+  <thead><tr><th>Hostname</th><th>Vendor</th><th>Observations</th><th>First seen</th><th>Last seen</th><th></th></tr></thead>
+  <tbody>
+  {% for device, config in rows %}
+    <tr>
+      <td>{{ device.hostname }}</td>
+      <td>{{ device.vendor or "-" }}</td>
+      <td>{{ device.observations }}</td>
+      <td>{{ device.first_seen|fmt_time }}</td>
+      <td>{{ device.last_seen|fmt_time }}</td>
+      <td>
+        {% if config %}<a href="{{ snapshot_url(config.id) }}">latest config</a> &middot; {% endif %}
+        <a href="/devices/{{ device.hostname|urlq }}/diff">config diff</a>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

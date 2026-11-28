@@ -1,0 +1,146 @@
+"""Browser smoke test: real server on a free port, headless Chromium (skipped if unavailable)."""
+
+from __future__ import annotations
+
+import socket
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from routerscope.ui import build_server
+
+sync_api = pytest.importorskip("playwright.sync_api")
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+@pytest.fixture(scope="module")
+def base_url(_db: tuple[Path, Any]) -> Iterator[str]:
+    port = _free_port()
+    server = build_server(_db[0], "127.0.0.1", port)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 15
+    while not server.started and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert server.started, "server did not start"
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+    thread.join(timeout=15)
+
+
+@pytest.fixture(scope="module")
+def browser() -> Iterator[Any]:
+    with sync_api.sync_playwright() as playwright:
+        try:
+            chromium = playwright.chromium.launch()
+        except sync_api.Error as exc:  # browsers not installed: `playwright install chromium`
+            pytest.skip(f"Chromium is not available for Playwright: {str(exc).splitlines()[0]}")
+        yield chromium
+        chromium.close()
+
+
+def test_search_open_result_and_diff(browser: Any, base_url: str) -> None:
+    page = browser.new_page()
+    problems: list[str] = []
+    foreign: list[str] = []
+    page.on("pageerror", lambda exc: problems.append(f"pageerror: {exc}"))
+    page.on(
+        "console",
+        lambda msg: (
+            problems.append(f"console {msg.type}: {msg.text}")
+            if msg.type in ("error", "warning")
+            else None
+        ),
+    )
+    page.on(
+        "request",
+        lambda req: foreign.append(req.url) if not req.url.startswith(base_url) else None,
+    )
+    try:
+        page.goto(base_url + "/")
+        assert page.title().startswith("routerscope")
+
+        # "/" focuses the search box
+        page.locator("h2, main").first.click()
+        page.keyboard.press("/")
+        assert page.evaluate("document.activeElement.id") == "q"
+
+        # search as you type: htmx swaps the results and pushes the URL, no page reload
+        page.evaluate("window.__marker = 1")
+        page.locator("#q").press_sequentially("asn:64497", delay=20)
+        page.wait_for_selector("#results mark.m-asn", timeout=10_000)
+        assert page.evaluate("window.__marker") == 1
+        assert "q=asn%3A64497" in page.url or "q=asn:64497" in page.url
+        assert page.locator("#results article.group").count() >= 1
+        assert "BULK" in page.locator("#results").inner_text()
+
+        # a bad query shows the message with a caret
+        page.locator("#q").fill("foo ip:not-an-ip")
+        page.wait_for_selector("#results .error", timeout=10_000)
+        assert "^" in page.locator("#results .error").inner_text()
+
+        # open a result: the line is highlighted
+        page.locator("#q").fill("customer kind:config device:PE1")
+        page.wait_for_selector("#results mark.m-text", timeout=10_000)
+        page.locator("#results a.ln").first.click()
+        page.wait_for_url("**/snapshots/*#L*")
+        page.wait_for_selector("#code tr.hl", timeout=5_000)
+        assert "Customer A" in page.locator("#code tr.hl").first.inner_text()
+        assert page.locator("aside.history li").count() == 2
+
+        # diff with the previous version
+        page.get_by_text("diff with previous").click()
+        page.wait_for_url("**/diff?old=*&new=*")
+        assert page.locator("table.diff tr.add").count() >= 1
+        assert page.locator("table.diff tr.del").count() >= 1
+        assert "Customer A (migrated)" in page.locator("table.diff").inner_text()
+
+        # the devices page and a device diff
+        page.get_by_role("link", name="Devices").click()
+        page.locator('a[href="/devices/PE1/diff"]').click()
+        page.wait_for_selector("table.code")
+    finally:
+        page.close()
+    assert not problems, problems
+    assert not foreign, f"requests outside the local server: {foreign}"
+
+
+def test_dark_mode_and_no_script_injection(browser: Any, base_url: str) -> None:
+    context = browser.new_context(color_scheme="dark")
+    page = context.new_page()
+    dialogs: list[str] = []
+    page.on("dialog", lambda dialog: (dialogs.append(dialog.message), dialog.dismiss()))
+    try:
+        page.goto(base_url + "/?q=description+device%3AR1")
+        page.wait_for_selector("#results article.group")
+        assert page.locator("#results img").count() == 0
+        assert "<script>alert(1)</script>" in page.locator("#results").inner_text()
+        background = page.evaluate("getComputedStyle(document.body).backgroundColor")
+        assert background != "rgb(255, 255, 255)"
+        assert dialogs == []
+    finally:
+        context.close()
+
+
+def test_works_without_javascript(browser: Any, base_url: str) -> None:
+    context = browser.new_context(java_script_enabled=False)
+    page = context.new_page()
+    try:
+        page.goto(base_url + "/")
+        page.fill("#q", "customer kind:config device:PE1")
+        page.press("#q", "Enter")
+        page.wait_for_selector("#results mark.m-text")
+        page.locator("#results a.ln").first.click()
+        page.wait_for_selector("#code")
+        page.get_by_text("diff with previous").click()
+        page.wait_for_selector("table.diff")
+    finally:
+        context.close()

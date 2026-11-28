@@ -1,0 +1,16 @@
+{% for group in groups %}
+<article class="group">
+  <h3>
+    <a href="{{ snapshot_url(group.snapshot_id) }}">{{ group.hostname or "(unknown device)" }}</a>
+    <span class="meta">{{ group.kind }}{% if group.command %}: <code>{{ group.command }}</code>{% endif %}{% if group.vendor %} &middot; {{ group.vendor }}{% endif %} &middot; <time datetime="{{ group.captured_at.isoformat() }}">{{ group.captured_at|fmt_time }}</time></span>
+  </h3>
+  <ol class="lines">
+  {% for hit in group.hits %}
+    <li><a class="ln" href="{{ snapshot_url(hit.snapshot_id, hit.line_no) }}">{{ hit.line_no }}</a><code class="text">{{ hit.text|highlight(hit.spans) }}</code></li>
+  {% endfor %}
+  </ol>
+</article>
+{% endfor %}
+{% if next_url %}
+<p class="more"><a href="{{ next_url }}" hx-get="{{ next_url }}" hx-target="closest .more" hx-swap="outerHTML" hx-push-url="false">More results</a></p>
+{% endif %}

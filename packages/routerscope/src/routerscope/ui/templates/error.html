@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Error {{ status }} - routerscope{% endblock %}
+{% block content %}
+<section class="error" role="alert">
+  <h2>{{ status }}</h2>
+  <p>{{ message }}</p>
+  <p><a href="/">Back to search</a></p>
+</section>
+{% endblock %}

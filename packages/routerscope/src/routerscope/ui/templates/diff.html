@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Diff {{ diff.new.hostname or "" }} - routerscope{% endblock %}
+{% block content %}
+<h2>Diff {{ diff.new.hostname or "(unknown device)" }}
+  <span class="meta">{{ diff.new.kind }}{% if diff.new.command %}: <code>{{ diff.new.command }}</code>{% endif %}</span></h2>
+<p class="meta">
+  <a href="{{ snapshot_url(diff.old.id) }}">{{ diff.old.captured_at|fmt_time }}</a>
+  &rarr;
+  <a href="{{ snapshot_url(diff.new.id) }}">{{ diff.new.captured_at|fmt_time }}</a>
+  &middot; <a href="/api/diff?old={{ diff.old.id }}&amp;new={{ diff.new.id }}">JSON</a>
+</p>
+{% if is_config %}
+<p>{{ diff.text.stats.added }} added, {{ diff.text.stats.removed }} removed statements{% if diff.text.ignored_volatile_old or diff.text.ignored_volatile_new %}; noise lines ignored: {{ diff.text.ignored_volatile_old }} / {{ diff.text.ignored_volatile_new }}{% endif %}.</p>
+{% endif %}
+
+{% if diff.semantic is not none %}
+<h3>What changed</h3>
+{% if not diff.semantic.changes %}
+<p class="hint">No change in the parsed objects.</p>
+{% else %}
+<table class="grid semantic">
+  <thead><tr><th>Change</th><th>Object</th><th>Details</th></tr></thead>
+  <tbody>
+  {% for change in diff.semantic.changes %}
+    <tr class="op-{{ change.op }}">
+      <td>{{ change.op }}</td>
+      <td>{{ change.label }}</td>
+      <td>
+        {% for f in change.fields %}
+        <div><code>{{ f.field }}</code>: <del>{{ f.old|show }}</del> &rarr; <ins>{{ f.new|show }}</ins></div>
+        {% endfor %}
+        {% for item in change.items %}
+        <div>{{ item.op }} <code>{{ item.key }}</code>
+          {% for f in item.fields %}<span class="sub"><code>{{ f.field }}</code>: <del>{{ f.old|show }}</del> &rarr; <ins>{{ f.new|show }}</ins></span>{% endfor %}
+        </div>
+        {% endfor %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endif %}
+
+<h3>{% if is_config %}Configuration diff{% else %}Line diff{% endif %}</h3>
+{% if not rows %}
+<p class="hint">No textual difference (only ignorable noise, such as timestamps, changed).</p>
+{% else %}
+<table class="code diff" id="diff">
+  <tbody>
+  {% for row in rows %}
+    {% if row.gap %}
+    <tr class="gap"><td class="ln"></td><td class="ln"></td><td class="mark"></td><td class="text">&hellip;</td></tr>
+    {% else %}
+    <tr class="{{ row.css }}"><td class="ln">{{ row.old_no }}</td><td class="ln">{{ row.new_no }}</td><td class="mark">{{ row.mark }}</td><td class="text">{{ "  " * row.depth }}{{ row.text }}</td></tr>
+    {% endif %}
+  {% endfor %}
+  </tbody>
+</table>
+{% if truncated %}<p class="hint">Only the first rows are shown; the JSON link has the whole diff.</p>{% endif %}
+{% endif %}
+{% endblock %}

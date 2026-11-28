@@ -18,7 +18,7 @@ What matters for this project:
 
 | | Svelte (SvelteKit or Vite SPA) | HTMX + server-rendered templates |
 |---|---|---|
-| Toolchain | Node.js, npm, a bundler; built assets committed or built in CI | none: Jinja2 templates in the package and one vendored `htmx.min.js` (~50 KB, BSD-2-Clause) |
+| Toolchain | Node.js, npm, a bundler; built assets committed or built in CI | none: Jinja2 templates in the package and one vendored `htmx.min.js` (~50 KB, 0BSD) |
 | API | needs a JSON API designed for the UI | renders HTML from the same service functions the CLI calls; a JSON API can still be added for other clients |
 | Contributors | front-end skills and a second build | Python + HTML |
 | Rich interactions | strong (client state, transitions) | partial page swaps cover search-as-you-type, paging and tabs; small vanilla JS where needed |

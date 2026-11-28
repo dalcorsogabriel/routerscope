@@ -1,0 +1,13 @@
+{% if error %}
+<div class="error" role="alert">
+<pre>{{ error.query }}
+{{ error.caret }} {{ error.message }}</pre>
+</div>
+{% elif not searched %}
+<p class="hint">Type a query: an address, a word, an interface, <code>asn:64500</code>, ... Press <kbd>/</kbd> to focus the box.</p>
+{% elif not groups %}
+<p class="hint">No lines match.{% if prev_url %} <a href="{{ prev_url }}">Back to the previous results</a>{% endif %}</p>
+{% else %}
+{% if prev_url %}<p><a href="{{ prev_url }}">Newer results</a></p>{% endif %}
+{% include "_hits.html" %}
+{% endif %}

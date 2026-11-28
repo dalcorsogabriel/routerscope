@@ -22,6 +22,7 @@ from routerscope.cli._query import (
     search_command,
     show_command,
 )
+from routerscope.cli._ui import ui_command
 from routerscope.storage import StorageError
 
 
@@ -89,6 +90,7 @@ app.command("diff")(diff_command)
 app.command("changes")(changes_command)
 app.command("devices")(devices_command)
 app.command("history")(history_command)
+app.command("ui")(ui_command)
 
 
 @app.command("version")
