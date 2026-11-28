@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Second security review: the probe corpus. Every ``ZQ`` marker must disappear.
 
 ``cases/review2/cNN.txt`` hold the reviewer's probe sections (``=== name`` headers; addresses
@@ -11,8 +12,7 @@ import re
 from pathlib import Path
 
 import pytest
-from routerscope.sanitize import Sanitizer, scan
-from routerscope.sanitize import _free, redaction
+from routerscope.sanitize import Sanitizer, _free, redaction, scan
 
 CASES = Path(__file__).parent / "cases" / "review2"
 MARK = re.compile(r"ZQ\w*")
@@ -110,7 +110,7 @@ ACCEPTED: dict[tuple[str, str], frozenset[str]] = {
 def _sections() -> list[tuple[str, str, str]]:
     out = []
     for path in sorted(CASES.glob("c*.txt"), key=lambda p: int(p.stem[1:])):
-        parts = re.split(r"^=== *(.*)\n", path.read_text(encoding="utf-8"), flags=re.M)
+        parts = re.split(r"^=== *(.*)\n", path.read_bytes().decode("utf-8"), flags=re.M)
         out += [(path.name, parts[i], parts[i + 1]) for i in range(1, len(parts), 2)]
     return out
 
