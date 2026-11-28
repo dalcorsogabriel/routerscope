@@ -19,7 +19,10 @@ classifiers = [
     "Topic :: System :: Networking",
     "Typing :: Typed",
 ]
-dependencies = ["netcmd-safety", "netprompt", "netaddr-search", "pydantic>=2.9"]
+dependencies = ["netcmd-safety", "netprompt", "netaddr-search", "pydantic>=2.9", "typer>=0.29"]
+
+[project.scripts]
+routerscope = "routerscope.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/dalcorsogabriel/routerscope"
