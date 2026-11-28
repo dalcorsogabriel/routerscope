@@ -22,10 +22,9 @@ Todavía no está en PyPI: instala desde un clon de este repositorio (Python 3.1
 
 ```sh
 git clone https://github.com/dalcorsogabriel/routerscope && cd routerscope
-uv tool install --with ./packages/netcmd-safety --with ./packages/netprompt   --with ./packages/netaddr-search ./packages/routerscope
+uv tool install --with ./packages/netcmd-safety --with ./packages/netprompt --with ./packages/netaddr-search ./packages/routerscope
 ```
 
-O con pipx: `pipx install ./packages/routerscope --pip-args="./packages/netcmd-safety ./packages/netprompt ./packages/netaddr-search"`.
 
 ```sh
 routerscope import sesion.log                  # SecureCRT, PuTTY, MobaXterm, logs simples, o una configuración
