@@ -49,7 +49,7 @@ def _check(paths: list[str], allow_file: str) -> int:
     try:
         findings = scan_paths(paths, allow=load_allowlist(allow_file))
     except FileNotFoundError as exc:
-        print(f"error: no such path: {exc}", file=sys.stderr)
+        print(f"error: {exc}", file=sys.stderr)
         return 2
     for ff in findings:
         f = ff.finding

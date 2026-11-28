@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import glob
+import os
 import re
 from bisect import bisect_right
 from collections.abc import Iterable, Iterator, Sequence
@@ -137,16 +139,31 @@ def scan(
     return [f for f in raw if not _allowed(f.text, allowed)]
 
 
+_MSYS_DRIVE = re.compile(r"^/([A-Za-z])(?=/|$)")
+
+
+def _native(text: str) -> str:
+    """On Windows, read an MSYS/Git-Bash path (``/c/work/*``) as ``C:/work/*``."""
+    if os.name == "nt":
+        return _MSYS_DRIVE.sub(lambda m: f"{m.group(1).upper()}:", text)
+    return text
+
+
 def iter_files(paths: Iterable[str | Path]) -> Iterator[Path]:
-    """Yield files under ``paths`` (directories recursively, wildcards expanded)."""
+    """Yield files under ``paths`` (directories recursively, wildcards expanded).
+
+    Raises :class:`FileNotFoundError` for an empty path, a missing path and a wildcard pattern
+    that matches nothing, so a typo can never turn a check into a silent pass.
+    """
     for item in paths:
-        p = Path(item)
-        if any(ch in str(item) for ch in "*?[") and not p.exists():
-            matches = (
-                sorted(Path().glob(str(item)))
-                if not p.is_absolute()
-                else sorted(Path(p.anchor).glob(str(p.relative_to(p.anchor))))
-            )
+        text = _native(str(item))
+        if not text.strip():
+            raise FileNotFoundError("no such path: (empty)")
+        p = Path(text)
+        if any(ch in text for ch in "*?[") and not p.exists():
+            matches = sorted(glob.glob(text, recursive=True, include_hidden=True))
+            if not matches:
+                raise FileNotFoundError(f"pattern matches nothing: {text}")
             yield from iter_files(matches)
         elif p.is_dir():
             for f in sorted(p.rglob("*")):
@@ -155,7 +172,7 @@ def iter_files(paths: Iterable[str | Path]) -> Iterator[Path]:
         elif p.is_file():
             yield p
         else:
-            raise FileNotFoundError(str(item))
+            raise FileNotFoundError(f"no such path: {text}")
 
 
 def scan_file(path: Path, *, allow: Iterable[re.Pattern[str] | str] = ()) -> list[Finding]:

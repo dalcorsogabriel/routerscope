@@ -134,6 +134,37 @@ def test_cli_check_honours_allowlist_and_missing_paths(
     assert "no such path" in capsys.readouterr().err
 
 
+def test_cli_check_fails_when_a_pattern_matches_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tool = _tool()
+    (tmp_path / "ok.txt").write_text(CLEAN, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    none = str(tmp_path / "none")
+    assert tool.main(["--check", "*.txt", "--allow-file", none]) == 0
+    for pattern in ("*.nomatch", "sub/*/x*", "[", "../*.nomatch", ""):
+        assert tool.main(["--check", pattern, "--allow-file", none]) == 2, pattern
+        err = capsys.readouterr().err
+        assert err.startswith("error: ") and "Traceback" not in err
+    # one good path does not hide a pattern that matches nothing
+    assert tool.main(["--check", "ok.txt", "*.nomatch", "--allow-file", none]) == 2
+
+
+def test_cli_check_msys_style_and_absolute_patterns_do_not_crash(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tool = _tool()
+    (tmp_path / "ok.txt").write_text(CLEAN, encoding="utf-8")
+    none = str(tmp_path / "none")
+    assert tool.main(["--check", str(tmp_path / "*.txt"), "--allow-file", none]) == 0
+    assert tool.main(["--check", str(tmp_path / "*.nomatch"), "--allow-file", none]) == 2
+    assert tool.main(["--check", "/zz/definitely/missing/*", "--allow-file", none]) == 2
+    assert "pattern matches nothing" in capsys.readouterr().err
+    posix = "/" + tmp_path.drive[:1].lower() + tmp_path.as_posix()[2:] if tmp_path.drive else ""
+    if posix:  # Git Bash spells C:/x as /c/x
+        assert tool.main(["--check", posix + "/*.txt", "--allow-file", none]) == 0
+
+
 def test_cli_sanitize_modes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     tool = _tool()
     src = tmp_path / "in.raw"
