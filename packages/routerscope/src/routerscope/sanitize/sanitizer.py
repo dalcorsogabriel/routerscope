@@ -95,6 +95,9 @@ _GENERIC_NAMES = frozenset(
     }
 )
 
+_ASN_POOL_2 = [*range(64496, 65535)]
+_ASN_POOL_4 = [*range(65536, 65552), *range(4200000000, 4200000200)]
+
 _IP_HOST = re.compile(r"^\s*ip\s+host\s+(?:vrf\s+\S+\s+)?(?P<v>[^\s]+)", re.IGNORECASE)
 _CDP_HEADER = re.compile(r"^\s*Device ID\b.*\b(?:Local Intf|Interface|Port)", re.IGNORECASE)
 _CDP_KV = re.compile(r"^\s*Device ID\s*:\s*(?P<v>[^\s,]+)", re.IGNORECASE)
@@ -169,6 +172,7 @@ class Sanitizer:
             k: {} for k in ("ipv4", "ipv6", "asn", "mac", "isis_net")
         }
         self._asn_reserved: set[int] = set()
+        self._asn_taken: set[int] = set()  # pseudonyms handed out so far
         self._asn_cursor = {2: 0, 4: 0}
         self._mac_next = 0
         self._mac_used: set[int] = set()
@@ -480,17 +484,13 @@ class Sanitizer:
 
     def _pick_asn(self, v: int) -> int:
         two = v <= 65535
-        pool = (
-            [*range(64496, 64512), *range(64512, 65535)]
-            if two
-            else [*range(65536, 65552), *range(4200000000, 4200000200)]
-        )
+        pool = _ASN_POOL_2 if two else _ASN_POOL_4
         key = 2 if two else 4
-        used = self._asn_reserved | {int(x) for x in self._maps["asn"].values()}
         while self._asn_cursor[key] < len(pool):
             cand = pool[self._asn_cursor[key]]
             self._asn_cursor[key] += 1
-            if cand not in used:
+            if cand not in self._asn_reserved and cand not in self._asn_taken:
+                self._asn_taken.add(cand)
                 return int(cand)
         return int(pool[int.from_bytes(digest(self.salt, "asn-wrap", str(v))[:4], "big") % 16])
 

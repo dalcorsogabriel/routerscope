@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from bisect import bisect_left
 from collections.abc import Iterator
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network
@@ -156,12 +157,15 @@ def iter_addr_spans(text: str) -> Iterator[AddrSpan]:
             continue
         spans.append(AddrSpan(m.start, end, m.address, plen))
     # forms find_ips does not recognise: "200.1.2.4.179" (host.port) and leading zeros
-    covered = [(s.start, s.end) for s in spans]
+    # a byte mask instead of a list of intervals keeps the overlap test O(length of the match)
+    covered = bytearray(len(masked))
+    for s in spans:
+        covered[s.start : s.end] = b"\x01" * (s.end - s.start)
     for rx in (_DOT_PORT, _QUAD):
         for rm in rx.finditer(masked):
             octets = [int(x) for x in rm["ip"].split(".")]
             s0, e0 = rm.start("ip"), rm.end("ip")
-            if max(octets) > 255 or any(s < e0 and s0 < e for s, e in covered):
+            if max(octets) > 255 or any(covered[s0:e0]):
                 continue
             if rx is _QUAD and not re.search(r"(?:^|\.)0\d", rm["ip"]):
                 continue
@@ -169,17 +173,17 @@ def iter_addr_spans(text: str) -> Iterator[AddrSpan]:
             if rx is _QUAD and rm["len"] is not None and int(rm["len"]) <= 32:
                 plen = int(rm["len"])
             spans.append(AddrSpan(s0, e0, IPv4Address(bytes(octets)), plen))
-            covered.append((s0, e0))
+            covered[s0:e0] = b"\x01" * (e0 - s0)
     for rm in _DOT_PORT6.finditer(masked):  # "2001:db8::1.179"
         s0, e0 = rm.start("ip"), rm.end("ip")
-        if any(s < e0 and s0 < e for s, e in covered):
+        if any(covered[s0:e0]):
             continue
         try:
             addr6 = IPv6Address(rm["ip"])
         except ValueError:
             continue
         spans.append(AddrSpan(s0, e0, addr6, 128))
-        covered.append((s0, e0))
+        covered[s0:e0] = b"\x01" * (e0 - s0)
     yield from sorted(spans, key=lambda s: s.start)
 
 
@@ -214,7 +218,9 @@ class Allocator:
         self.label = label
         self.blocks: dict[tuple[int, int], int] = {}
         self._lengths: list[int] = []
-        self._used: list[tuple[int, int]] = []
+        # disjoint, sorted occupied ranges (starts and ends in parallel lists)
+        self._used_start: list[int] = []
+        self._used_end: list[int] = []
         self._cursor: dict[int, int] = {}
 
     def _mask(self, length: int) -> int:
@@ -232,7 +238,17 @@ class Allocator:
         if block is None:
             return
         base, length = block
-        self._used.append((base, base + (1 << (self.width - length)) - 1))
+        self._add_used(base, base + (1 << (self.width - length)) - 1)
+
+    def _add_used(self, start: int, end: int) -> None:
+        starts, ends = self._used_start, self._used_end
+        i = bisect_left(ends, start)
+        j = i
+        while j < len(starts) and starts[j] <= end:
+            start, end = min(start, starts[j]), max(end, ends[j])
+            j += 1
+        starts[i:j] = [start]
+        ends[i:j] = [end]
 
     def _covered(self, base: int, length: int) -> bool:
         return any(
@@ -253,17 +269,20 @@ class Allocator:
         return sum(((1 << (self.width - p)) // size) for _, p in self.pools)
 
     def _free(self, start: int, end: int) -> bool:
-        return all(end < a or start > b for a, b in self._used)
+        i = bisect_left(self._used_end, start)
+        return i >= len(self._used_end) or self._used_start[i] > end
 
     def plan(self, items: list[tuple[int, int]]) -> None:
         """Allocate slots for the blocks of ``(address, plen)`` items not yet mapped."""
         found = {b for it in items if (b := self.block_of(*it)) is not None}
         fresh = sorted(b for b in found if not self._covered(*b))
         top: set[tuple[int, int]] = set()
+        top_lengths: set[int] = set()
         for base, length in sorted(fresh, key=lambda b: b[1]):
-            if any((base & self._mask(ln), ln) in top for ln in {t[1] for t in top} if ln < length):
+            if any((base & self._mask(ln), ln) in top for ln in top_lengths if ln < length):
                 continue
             top.add((base, length))
+            top_lengths.add(length)
         order = sorted(top, key=lambda b: (b[1], digest(self.salt, self.label, f"{b[0]}/{b[1]}")))
         for base, length in order:
             self._allocate(base, length)
@@ -278,7 +297,7 @@ class Allocator:
             index += 1
             if cand is not None and self._free(cand, cand + size - 1):
                 target = cand
-                self._used.append((cand, cand + size - 1))
+                self._add_used(cand, cand + size - 1)
                 break
         self._cursor[length] = index
         if target is None:
