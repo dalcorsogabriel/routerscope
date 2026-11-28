@@ -13,7 +13,7 @@ from routerscope.sanitize._asn import is_public_asn, iter_asn_spans
 from routerscope.sanitize._heuristics import all_hits
 from routerscope.sanitize._lines import split_lines
 from routerscope.sanitize.encoding import UndecodableError, decode_bytes
-from routerscope.sanitize.redaction import iter_block_spans, iter_secret_spans
+from routerscope.sanitize.redaction import iter_block_spans, iter_text_secret_spans
 from routerscope.sanitize.sanitizer import EMAIL_RE, SAFE_EMAIL_DOMAIN
 
 ALLOW_FILE = ".sanitize-allow"
@@ -114,9 +114,9 @@ def scan(
     for sp in iter_block_spans(text):
         ln, col = where(sp.start)
         raw.append(Finding(sp.rule, ln, col, sp.value, sp.rule))
-    for line in split_lines(text):
-        for sp in iter_secret_spans(line, vendor):
-            raw.append(Finding("secret", line.number, sp.start - line.start + 1, sp.value, sp.rule))
+    for sp in iter_text_secret_spans(text, vendor):
+        ln, col = where(sp.start)
+        raw.append(Finding("secret", ln, col, sp.value, sp.rule))
     for a in iter_addr_spans(text):
         if a.classify() == "public":
             ln, col = where(a.start)

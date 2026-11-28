@@ -16,27 +16,29 @@ import re
 from collections.abc import Iterator
 from typing import NamedTuple
 
-from routerscope.sanitize._lines import Line, Rule, rule, split_lines
+from routerscope.sanitize._lines import Line, Rule, apply_edits, rule, split_lines
 
 PLACEHOLDER = "<redacted>"
 
 _EOL = re.compile(r"\r\n|\n|\r")
 
 # value: a quoted string, or a token that stops before a Junos-style ";" terminator
-_VP = r'"[^"]*"|\S+?(?=;(?:\s|$)|\s|$)'
+# (a bare ":" or "=" is a separator, never a value)
+_VP = r'"(?:[^"\\]|\\.)*"|(?![:=](?:\s|$))\S+?(?=;(?:\s|$)|\s|$)'
 _V = rf"(?P<v>{_VP})"
 # type/algorithm/keyword tokens that may sit between a keyword and its value
 _TYPES = (
     r"[0-9]{1,3}|cipher|irreversible-cipher|simple|plain-text|plain|clear|encrypted|hash2?"
     r"|md5|sha[\w-]*|aes[\w-]*|3des|des|(?:hmac|cmac)-[\w-]+|message-digest|password|local|remote"
-    r"|ascii-text|ascii|hexadecimal|hex|key|type|value|level"
+    r"|ascii-text|ascii|hexadecimal|hex|key|type|value|level|text|set-key"
 )
 # possessive: never give a type token back to be mistaken for the value
-_SKIP = rf"(?:(?:{_TYPES})\s+){{0,6}}+"
+_SKIP = rf"(?:(?:{_TYPES}):?\s+){{0,6}}+"
 _DENY = (
     r"(?!(?:is|are|was|set|has|not|can|will|required|configured|none|disabled|enabled|prompt"
-    r"|policy|encryption|recovery|address|hostname|min-length|max-length|lifetime|aging"
-    r"|history|attempts|retries|key-string|key-chain|keychain|config-key)(?:\s|$|;))(?![{}])(?!\"\")"
+    r"|policy|encryption|recovery|address|hostname|min-length|max-length|lifetime|aging|add|print"
+    r"|remove|edit|find|export|enable|disable"
+    r"|history|attempts|retries|key-string|key-chain|keychain|config-key|peer)(?:\s|$|;))(?![{}])(?!\"\")"
 )
 _COMM_SKIP = r"(?:(?:read|write|complex|cipher|simple|irreversible-cipher)\s+){0,3}+"
 _CIPHER_DENY = r"(?!(?:aes|3des|des|rc4|chacha|sm4|hmac|null|ssh|rsa|dh|aead)[\w-]*(?:\s|$))"
@@ -46,15 +48,16 @@ _MD5_DENY = (
 )
 _ALG = r"(?:md5|sha[\w-]*|aes[\w-]*(?:\s+\d+)?|3des|des\d*|hmac[\w-]*)"
 _KEYWORDS = (
-    r"authentication-key|auth[-_]key|privacy-key|private-key|encryption-key|shared-key"
-    r"|shared-key-cipher|pre-shared-key|preshared-key|master-key|session-key|key-string|psk"
+    r"authentication-key|auth[-_]key|privacy-key|private-key|encryption-key|shared[ -]key"
+    r"|shared-key-cipher|pre-?shared[ -]key|master-key|session-key|key-string|psk|key-encrypted"
+    r"|secret[ -]key"
     r"|[\w-]*-psk|hash-key|md5-key|hmac-[\w-]*key|sha[\w-]*-key|cmac-[\w-]*key|hexadecimal-key"
     r"|plain-text-password-value|simple-password|ascii-text|hexadecimal|secret-key|api-?key"
     r"|token|bearer|read-community|write-community|community-string|snmpv2c-community"
     r"|enablepw|creds?|credentials|master-password|[\w]+_(?:key|secret|password|token)"
     r"|key-hash|ssh-key"
 )
-_SEP = r"(?:\s+|\s*[=:]\s*)"
+_SEP = r"(?:\s*[=:]\s*|\s+)"  # "key X", "key: X", "Key  :  X", "key = X"
 
 RULES: tuple[Rule, ...] = (
     rule("vrp-blob", r"(?P<v>%\^%#.*?%\^%#)"),
@@ -68,9 +71,18 @@ RULES: tuple[Rule, ...] = (
         "url-user",
         r"(?<![\w+.-])[A-Za-z][A-Za-z0-9+.-]{0,30}://(?P<v>[^\s:/@\"'<>]+)@(?=[^\s@\"']+)",
     ),
+    # before "password": "ip msdp password peer <addr> [7] <key>"
+    rule("msdp-password", rf"(?<![\w-])msdp\s+password\s+peer\s+\S+\s+(?:[0-9]\s+)?{_DENY}{_V}"),
+    # OSPFv3 IPsec: "ipsec spi 256 sha1 <key>", "ipsec spi 257 esp aes-cbc 128 <key> sha1 <key>"
+    rule(
+        "ipsec-spi",
+        r"(?<![\w-])ipsec\s+spi\s+\d+\s+(?:esp\s+(?:null|[a-z][\w-]*(?:\s+\d{2,3})?\s+(?:[0-9]\s+)?"
+        r"(?P<v1>(?!(?:md5|sha[\w-]*)(?:\s|$))\S+))\s+)?"
+        r"(?:(?:md5|sha[\w-]*)\s+(?:[0-9]\s+)?(?P<v>\S+))?",
+    ),
     rule(
         "password",
-        rf"(?<!\w)[\w-]*?(?:password|passwd|pwd|passphrase|secret)(?![\w-])\s+{_SKIP}{_DENY}{_V}",
+        rf"(?<!\w)[\w-]*?(?:password|passwd|pwd|passphrase|secret)(?![\w-]){_SEP}{_SKIP}{_DENY}{_V}",
     ),
     rule("key-keyword", rf"(?<![\w])(?:{_KEYWORDS})(?![\w-]){_SEP}{_SKIP}{_DENY}{_V}"),
     rule(
@@ -92,7 +104,7 @@ RULES: tuple[Rule, ...] = (
         rf"(?<![\w-])key\s+(?!chain\b){_SKIP}{_DENY}{_V}",
     ),
     rule("key-line", rf"^\s*key\s+(?!chain\b)(?!\d+\s*;?\s*$){_SKIP}{_DENY}{_V}"),
-    rule("auth-key-word", rf"(?<![\w-])authentication\s+key\s+{_SKIP}{_DENY}{_V}"),
+    rule("auth-key-word", rf"(?<![\w-])authentication\s+key{_SEP}{_SKIP}{_DENY}{_V}"),
     rule(
         "assign",
         r"(?<![\w.-])[\w.-]*?(?:password|passwd|passphrase|secret|token|psk|key)\s*=\s*(?!\"\")"
@@ -133,6 +145,30 @@ RULES: tuple[Rule, ...] = (
         "snmp-user",
         rf"(?<![\w-])(?:auth|priv)\s+{_ALG}\s+(?:(?:encrypted|clear|[0-9])\s+){{0,4}}+"
         rf"(?!(?:priv|auth|access)(?:\s|$)){_V}",
+    ),
+    # "snmp-server user u g v3 auth md5 K priv 0x... localizedkey", "... priv MyPriv"
+    rule(
+        "snmp-user-bare",
+        r"(?<![\w-])snmp-server\s+user\s[^\r\n]*?(?<![\w-])(?:auth|priv)\s+"
+        rf"(?!{_ALG}(?:\s|$))(?!(?:priv|auth|access|v1|v2c|v3|localizedk\w*|localizedv2key"
+        rf"|encrypted|clear)(?:\s|$)){_DENY}{_V}",
+    ),
+    # SR OS classic: "authentication sha <hex> hash privacy des-key <hex> hash"
+    rule(
+        "sros-snmp-auth",
+        r"(?<![\w-])authentication\s+(?:md5|sha[\w-]*)\s+(?:(?:password|hash2?)\s+)?"
+        rf"(?!privacy(?:\s|$)){_MD5_DENY}{_V}",
+    ),
+    rule(
+        "sros-snmp-priv",
+        rf"(?<![\w-])privacy\s+[a-z][\w-]*-key\s+(?:(?:password|hash2?)\s+)?{_DENY}{_V}",
+    ),
+    rule("entry-key", rf"(?<![\w-])entry\s+\d+\s+key\s+{_SKIP}{_DENY}{_V}"),
+    rule("key-label", rf"(?<![\w-])key(?:\s+(?:local|remote))?[ \t]*:[ \t]*{_DENY}{_V}"),
+    rule(
+        "community-label",
+        r"(?<![\w-])community(?:[ -](?:name|string))?[ \t]*[:=][ \t]*"
+        rf"(?!(?:\d+:\d+|no-|internet|local-as|none|additive)){_DENY}{_V}",
     ),
     rule(
         "md5",
@@ -291,13 +327,84 @@ def _cert_sub(m: re.Match[str]) -> str:
     return m["head"] + _block_body(m["body"], inline_start=False) + m["tail"]
 
 
+class _Piece(NamedTuple):
+    logical: int  # offset in the joined line
+    physical: int  # absolute offset in the text
+    length: int
+
+
+def _groups(text: str) -> Iterator[list[Line]]:
+    """Yield logical lines: physical lines joined by a trailing backslash (RouterOS ``/export``)."""
+    group: list[Line] = []
+    for line in split_lines(text):
+        group.append(line)
+        if not line.body.endswith("\\"):
+            yield group
+            group = []
+    if group:
+        yield group
+
+
+def _join(group: list[Line]) -> tuple[Line, list[_Piece]]:
+    r"""Join a continued line: drop ``\`` + EOL and the leading blanks of the next line."""
+    pieces: list[_Piece] = []
+    parts: list[str] = []
+    pos = 0
+    for i, ln in enumerate(group):
+        body = ln.body[:-1] if i < len(group) - 1 else ln.body
+        lead = len(body) - len(body.lstrip(" \t")) if i else 0
+        body = body[lead:]
+        pieces.append(_Piece(pos, ln.start + lead, len(body)))
+        parts.append(body)
+        pos += len(body)
+    first = group[0]
+    joined = Line(first.number, first.start, "".join(parts), "", first.context, first.ros_path)
+    return joined, pieces
+
+
+def _map_span(pieces: list[_Piece], start: int, end: int) -> list[tuple[int, int]]:
+    """Physical ``(start, end)`` ranges covered by the joined range ``start..end``."""
+    out = []
+    for p in pieces:
+        lo, hi = max(start, p.logical), min(end, p.logical + p.length)
+        if lo < hi:
+            out.append((p.physical + lo - p.logical, p.physical + hi - p.logical))
+    return out
+
+
+def _redact_group(group: list[Line], vendor: str | None) -> str:
+    joined, pieces = _join(group)
+    spans: list[tuple[int, int]] = []
+    for r in RULES:
+        if r.applies(joined, vendor):
+            spans.extend((s, e) for s, e, _ in _rule_spans(r, joined.body))
+    merged: list[list[int]] = []
+    for s, e in sorted(spans):
+        if merged and s < merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], e)
+        else:
+            merged.append([s, e])
+    edits: list[tuple[int, int, str]] = []
+    for s, e in merged:
+        # the placeholder goes on the last physical piece: the joined text stays one token
+        mapped = _map_span(pieces, s, e)
+        for k, (ps, pe) in enumerate(mapped):
+            edits.append((ps, pe, _quoted(joined.body[s:e]) if k == len(mapped) - 1 else ""))
+    raw = "".join(ln.body + ln.eol for ln in group)
+    base = group[0].start
+    return apply_edits(raw, [(a - base, b - base, r) for a, b, r in edits])
+
+
 def _redact_once(text: str, vendor: str | None) -> str:
     text = _PEM_RE.sub(_pem_sub, text)
     text = _CERT_RE.sub(_cert_sub, text)
     out: list[str] = []
-    for line in split_lines(text):
-        out.append(_redact_line(line, vendor))
-        out.append(line.eol)
+    for group in _groups(text):
+        if len(group) == 1:
+            out.append(_redact_line(group[0], vendor))
+            out.append(group[0].eol)
+        else:
+            out.append(_redact_group(group, vendor))
     return "".join(out)
 
 
@@ -325,6 +432,24 @@ def iter_secret_spans(line: Line, vendor: str | None = None) -> Iterator[SecretS
         if r.applies(line, vendor):
             for start, end, value in _rule_spans(r, line.body):
                 yield SecretSpan(r.name, line.start + start, line.start + end, value)
+
+
+def iter_text_secret_spans(text: str, vendor: str | None = None) -> Iterator[SecretSpan]:
+    """Like :func:`iter_secret_spans` over a whole text, joining backslash-continued lines.
+
+    Offsets are absolute; the span of a value split over several physical lines covers the
+    part on the line where it starts, and ``value`` holds the joined value.
+    """
+    for group in _groups(text):
+        if len(group) == 1:
+            yield from iter_secret_spans(group[0], vendor)
+            continue
+        joined, pieces = _join(group)
+        for r in RULES:
+            if r.applies(joined, vendor):
+                for s, e, value in _rule_spans(r, joined.body):
+                    ps, pe = _map_span(pieces, s, e)[0]
+                    yield SecretSpan(r.name, ps, pe, value)
 
 
 def iter_block_spans(text: str) -> Iterator[SecretSpan]:

@@ -24,7 +24,8 @@ def _w(text: str) -> frozenset[str]:
 # ------------------------------------------------------------------------------ secret keywords
 
 _KEYWORD = re.compile(
-    r"(?<![\w-])(?:password|passwd|passphrase|secret|key|community|token|cipher|psk)(?![\w-])",
+    r"(?<![\w-])(?!(?:public|rsa|ecdsa|dsa|ed25519|ec)-key)(?:[\w-]*-)?(?:password|passwd|passphrase|secret|key|community|token|cipher|psk"
+    r"|key-string|key-encrypted)(?![\w-])",
     re.IGNORECASE,
 )
 _BENIGN = _w(
@@ -45,41 +46,144 @@ _BENIGN = _w(
     "kex mac macs pubkeys authorized-keys public-key public pki pem der pkcs12 trustpoint "
     "cert certificate crl ca digit digits upper lower special character characters "
     "strength complexity continue quit exit more irreversible-cipher config-key "
-    "password-encrypt terminal url usb flash"
+    "password-encrypt terminal url usb flash key-value text set-key peer spi esp ah ipsec ipv4 "
+    "ipv6 sha-512 keyed-md5 null"
 )
-_BENIGN_NUM = re.compile(r"\d{1,5}$")
+_BENIGN_NUM = re.compile(r"\d{1,5}$|(?:\d{1,3}\.){3}\d{1,3}$")
 _BENIGN_NAME = re.compile(
-    r"(?:aes|3des|des|chacha|hmac|cmac|sha|md5|rsa|ecdsa|ed25519|curve|dh|diffie)[\w.@-]*$",
+    r"(?:aes\d*(?:[-_]\w+)*|3des|des\d*|chacha20(?:-poly1305)?|hmac-\w+(?:-\d+)*|cmac-\w+(?:-\d+)*"
+    r"|sha\d*(?:-\d+)*|md5|rsa\d*|ecdsa[\w-]*|ed25519|curve\d*|dh-?group\d+|diffie[\w-]*)$",
     re.IGNORECASE,
 )
+# words that legitimately follow a redacted value, and key=value names that end the search
+_AFTER_VALUE = _w(
+    "role privilege access group view profile service priv auth address peer level mib-view "
+    "version v3 ro rw rwa na read write hash type algorithm key-chain include-tcp-options"
+)
+_NOT_SECRET = re.compile(r"[\d.:/]+$|[A-Za-z]+(?:-[A-Za-z]+)*$")
+_ASSIGNED = re.compile(r"[ \t]*=")
+
+
+def _benign(word: str) -> bool:
+    return (
+        word.lower() in _BENIGN
+        or _BENIGN_NUM.match(word) is not None
+        or _BENIGN_NAME.match(word) is not None
+        or len(word) < 3
+    )
+
+
+def _is_placeholder_token(word: str) -> bool:
+    return PLACEHOLDER_RE.match(word) is not None or "<redacted>" in word
+
+
+def _judge(rest: str) -> tuple[re.Match[str], str] | None:
+    """Pick the token after a keyword that looks like an unredacted value, if any."""
+    toks = list(_TOKEN.finditer(rest))[:6]
+    for i, tok in enumerate(toks):
+        word = tok.group()
+        if _is_placeholder_token(word):
+            # a placeholder on a type word ("text <redacted> SECRET") leaves the value behind
+            nxt = toks[i + 1].group() if i + 1 < len(toks) else ""
+            if (
+                nxt
+                and not _is_placeholder_token(nxt)
+                and not _benign(nxt)
+                and nxt.lower() not in _AFTER_VALUE
+                and _NOT_SECRET.match(nxt) is None
+                and not _ASSIGNED.match(rest, toks[i + 1].end())
+            ):
+                return toks[i + 1], nxt
+            return None
+        if _ASSIGNED.match(rest, tok.end()) and i > 0:
+            return None  # "secret add name=x": the next key=value pair, not a value
+        if _benign(word):
+            continue
+        return tok, word
+    return None
+
+
+def logical_lines(text: str) -> Iterator[tuple[str, list[int]]]:
+    """Yield ``(body, offsets)``: lines joined over a trailing backslash (RouterOS ``/export``).
+
+    ``offsets[i]`` is the absolute text offset of ``body[i]``, so a finding can be located.
+    """
+    body: list[str] = []
+    offsets: list[int] = []
+    pos = 0
+    for line in text.splitlines(keepends=True):
+        stripped = line.rstrip("\r\n")
+        cont = stripped.endswith("\\")
+        piece = stripped[:-1] if cont else stripped
+        if body:  # the next physical line: leading blanks are not part of the joined line
+            skip = len(piece) - len(piece.lstrip(" \t"))
+            piece, start = piece[skip:], pos + skip
+        else:
+            start = pos
+        body.append(piece)
+        offsets.extend(range(start, start + len(piece)))
+        pos += len(line)
+        if not cont:
+            yield "".join(body), offsets
+            body, offsets = [], []
+    if body:
+        yield "".join(body), offsets
+
+
+def _at(offsets: list[int], i: int) -> int:
+    return offsets[i] if i < len(offsets) else (offsets[-1] + 1 if offsets else 0)
 
 
 def secret_keywords(text: str) -> Iterator[Hit]:
     """A secret-ish keyword followed by a value that is not ``<redacted>``."""
-    pos = 0
-    for line in text.splitlines(keepends=True):
-        body = line.rstrip("\r\n")
+    for body, offsets in logical_lines(text):
         for m in _KEYWORD.finditer(body):
-            rest = body[m.end() :]
-            judged = None
-            for tok in list(_TOKEN.finditer(rest))[:5]:
-                word = tok.group()
-                if PLACEHOLDER_RE.match(word) or "<redacted>" in word:
-                    judged = None
-                    break
-                if (
-                    word.lower() in _BENIGN
-                    or _BENIGN_NUM.match(word)
-                    or _BENIGN_NAME.match(word)
-                    or len(word) < 3
-                ):
-                    continue
-                judged = (tok, word)
-                break
+            judged = _judge(body[m.end() :])
             if judged is not None:
                 tok, word = judged
-                yield "secret", pos + m.end() + tok.start(), word, "heuristic: keyword value"
-        pos += len(line)
+                yield (
+                    "secret",
+                    _at(offsets, m.end() + tok.start()),
+                    word,
+                    "heuristic: keyword value",
+                )
+        yield from _snmpv3_keys(body, offsets)
+        yield from _ipsec_keys(body, offsets)
+
+
+# SNMPv3 keys and passwords: "snmp-server user u g v3 auth md5 K priv aes 128 K", "priv MyPriv",
+# SR OS "authentication sha <hex> hash privacy des-key <hex> hash"
+_SNMP_LINE = re.compile(
+    r"snmp|usm|(?<![\w-])(?:authentication|privacy)\b.*\bhash2?\b", re.IGNORECASE
+)
+_SNMP_KEY = re.compile(r"(?<![\w-])(?:auth|authentication|priv|privacy)(?![\w-])", re.IGNORECASE)
+_SNMP_SKIP = _w("auth priv noauth authpriv access group view v1 v2c v3 version localizedkey")
+
+
+def _snmpv3_keys(body: str, offsets: list[int]) -> Iterator[Hit]:
+    if _SNMP_LINE.search(body) is None:
+        return
+    for m in _SNMP_KEY.finditer(body):
+        for tok in list(_TOKEN.finditer(body, m.end()))[:6]:
+            word = tok.group()
+            if _is_placeholder_token(word):
+                break
+            if word.lower() in _SNMP_SKIP or _benign(word) or word.lower().endswith("-key"):
+                continue
+            yield "secret", _at(offsets, tok.start()), word, "heuristic: SNMPv3 key"
+            break
+
+
+# OSPFv3/IPv6 IPsec: "ipsec spi 256 sha1 KEY", "ipsec spi 257 esp aes-cbc 128 KEY sha1 KEY"
+_IPSEC_SPI = re.compile(r"(?<![\w-])ipsec\s+spi\s+\d+(?P<rest>[^\r\n]*)", re.IGNORECASE)
+
+
+def _ipsec_keys(body: str, offsets: list[int]) -> Iterator[Hit]:
+    for m in _IPSEC_SPI.finditer(body):
+        for tok in _TOKEN.finditer(body, m.start("rest")):
+            word = tok.group()
+            if not _is_placeholder_token(word) and not _benign(word):
+                yield "secret", _at(offsets, tok.start()), word, "heuristic: IPsec key"
 
 
 # ----------------------------------------------------------------------------------- credentials
