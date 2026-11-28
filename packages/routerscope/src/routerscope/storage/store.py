@@ -19,6 +19,7 @@ import functools
 import re
 import sqlite3
 import threading
+import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -53,6 +54,7 @@ from routerscope.storage.errors import (
     FtsUnavailableError,
     InvalidInputError,
     QuerySyntaxError,
+    QueryTimeoutError,
     UnknownSnapshotError,
     UnredactedDataError,
 )
@@ -85,8 +87,8 @@ class Hit:
     """One matching line, with the latest observation of its content.
 
     ``snapshot_id`` is the content hash, ``line_no`` is 1-based. ``hostname``, ``captured_at``,
-    ``kind`` and ``command`` come from the newest observation of that content that satisfies
-    the search filters (``hostname`` is None when unknown, ``command`` None when absent).
+    ``kind``, ``vendor`` and ``command`` come from the newest observation of that content that
+    satisfies the search filters (``hostname`` is None when unknown, ``command`` None when absent).
     """
 
     snapshot_id: str
@@ -97,6 +99,7 @@ class Hit:
     kind: SnapshotKind
     command: str | None
     matched: str | None = None
+    vendor: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,6 +245,50 @@ def auto_fts_query(text: str) -> str:
     return " ".join(quote_fts_literal(word) for word in text.split())
 
 
+_FOLD_LOCK = threading.Lock()
+_FOLD_DB: list[sqlite3.Connection] = []
+
+
+@functools.lru_cache(maxsize=1 << 16)
+def _fold_char(char: str) -> str:
+    """How the FTS5 trigram tokenizer folds one non-ASCII character (asked of SQLite itself).
+
+    ``rs_contains`` must agree with the index on what "case-insensitive" means (simple
+    per-character folding: ``É`` matches ``é``, but ``ß`` does not match ``ss``), so the
+    folding is read from an FTS5 trigram table instead of being reimplemented.
+    """
+    try:
+        with _FOLD_LOCK:
+            if not _FOLD_DB:
+                db = sqlite3.connect(":memory:", check_same_thread=False)
+                db.execute("CREATE VIRTUAL TABLE f USING fts5(x, tokenize='trigram')")
+                db.execute("CREATE VIRTUAL TABLE v USING fts5vocab(f, 'row')")
+                _FOLD_DB.append(db)
+            db = _FOLD_DB[0]
+            db.execute("INSERT INTO f(x) VALUES (?)", (char * 3,))
+            row = db.execute("SELECT term FROM v").fetchone()
+            db.execute("DELETE FROM f")
+    except (sqlite3.Error, UnicodeError):  # pragma: no cover - lone surrogates etc.
+        return char
+    term = str(row[0]) if row else ""
+    return term[0] if len(term) == 3 else char
+
+
+def fold_text(text: str) -> str:
+    """``text`` folded like the FTS5 trigram index (ASCII lower-cased, others per character).
+
+    The result has the same number of characters, so offsets carry over to ``text``.
+    """
+    if text.isascii():
+        return text.lower()
+    return "".join(_fold_char(c) if not c.isascii() else c.lower() for c in text)
+
+
+def _contains(line: str | None, term: str | None) -> int:
+    """SQL function ``rs_contains(line, term)``: substring match with the index's folding."""
+    return int(line is not None and term is not None and fold_text(term) in fold_text(line))
+
+
 def _strings(value: object) -> Iterator[str]:
     """Every string inside a JSON-like structure (dict keys included)."""
     if isinstance(value, str):
@@ -260,38 +307,82 @@ def _like_pattern(text: str) -> str:
     return f"%{escaped}%"
 
 
-class _Filter:
-    """Observation filters shared by every search: which observation represents a content."""
+_GLOB_HOSTNAME = re.compile(r"[A-Za-z0-9_.:/@*?-]{1,255}")
 
-    def __init__(self, hostname: str | None, kind: str | None, latest_only: bool) -> None:
+
+def _like_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+class _Filter:
+    """Observation filters shared by every search: which observation represents a content.
+
+    ``hostname`` may contain ``*`` and ``?`` (glob, case-insensitive); ``command`` is a
+    case-insensitive prefix; ``since``/``until`` bound ``captured_at`` (inclusive). With
+    ``latest_only`` and ``until`` the "newest observation" is the newest one at or before
+    ``until`` (time travel: the state as of that moment).
+    """
+
+    def __init__(
+        self,
+        hostname: str | None,
+        kind: str | None,
+        latest_only: bool,
+        *,
+        vendor: str | None = None,
+        command: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> None:
         self.params: dict[str, object] = {}
         sql = ""
         if hostname is not None:
-            sql += " AND o2.hostname = :f_host"
-            self.params["f_host"] = _hostname(hostname)
+            if "*" in hostname or "?" in hostname:
+                glob = _clean(hostname).strip()
+                if not _GLOB_HOSTNAME.fullmatch(glob):
+                    raise InvalidInputError("invalid hostname pattern")
+                pattern = _like_escape(glob).replace("*", "%").replace("?", "_")
+                sql += " AND o2.hostname LIKE :f_host ESCAPE '\\'"
+                self.params["f_host"] = pattern
+            else:
+                sql += " AND o2.hostname = :f_host"
+                self.params["f_host"] = _hostname(hostname)
         if kind is not None:
             sql += " AND o2.kind = :f_kind"
             self.params["f_kind"] = _kind(kind)
+        if vendor is not None:
+            sql += " AND o2.vendor = :f_vendor"
+            self.params["f_vendor"] = _vendor_id(vendor, "vendor")
+        if command is not None:
+            sql += " AND o2.command LIKE :f_cmd ESCAPE '\\'"
+            self.params["f_cmd"] = _like_escape(_clean(command)) + "%"
+        if since is not None:
+            sql += " AND o2.captured_at >= :f_since"
+            self.params["f_since"] = _fmt_ts(since)
+        if until is not None:
+            sql += " AND o2.captured_at <= :f_until"
+            self.params["f_until"] = _fmt_ts(until)
         if latest_only:
             # Newest observation per (hostname, kind, command). Observations without a
             # hostname cannot be grouped, so they are never treated as superseded.
+            as_of = " AND n.captured_at <= :f_until" if until is not None else ""
             sql += (
                 " AND (o2.hostname = '' OR NOT EXISTS (SELECT 1 FROM observations n"
                 " WHERE n.hostname = o2.hostname AND n.kind = o2.kind"
-                " AND n.command = o2.command AND (n.captured_at > o2.captured_at"
+                f" AND n.command = o2.command{as_of} AND (n.captured_at > o2.captured_at"
                 " OR (n.captured_at = o2.captured_at AND n.id > o2.id))))"
             )
-        self._sql = sql
+        self.sql = sql
 
     def pick(self, content_id: str) -> str:
         """SQL expression: id of the newest qualifying observation of ``content_id``."""
         return (
             "(SELECT o2.id FROM observations o2 WHERE o2.content_id = "
-            f"{content_id}{self._sql} ORDER BY o2.captured_at DESC, o2.id DESC LIMIT 1)"
+            f"{content_id}{self.sql} ORDER BY o2.captured_at DESC, o2.id DESC LIMIT 1)"
         )
 
 
-_HIT_COLUMNS = "l.text, o.hostname, o.captured_at, o.kind, o.command"
+_HIT_COLUMNS = "l.text, o.hostname, o.captured_at, o.kind, o.command, o.vendor"
 
 
 class Store:
@@ -300,6 +391,7 @@ class Store:
     def __init__(self, conn: sqlite3.Connection, redactor: Redactor) -> None:
         self._conn = conn
         self._redactor = redactor
+        conn.create_function("rs_contains", 2, _contains, deterministic=True)
         self._lock = threading.RLock()
 
     # ------------------------------------------------------------------ lifecycle
@@ -706,7 +798,7 @@ class Store:
 
     @staticmethod
     def _to_hits(rows: Sequence[Sequence[object]]) -> list[Hit]:
-        """Rows are ``(content_id, line_no, matched, text, hostname, captured_at, kind, cmd)``."""
+        """Rows are ``(content_id, line_no, matched, text, host, captured, kind, cmd, vendor)``."""
         return [
             Hit(
                 snapshot_id=str(r[0]),
@@ -717,6 +809,7 @@ class Store:
                 kind=r[6],  # type: ignore[arg-type]
                 command=str(r[7]) or None,
                 matched=None if r[2] is None else str(r[2]),
+                vendor=(str(r[8]) or None) if len(r) > 8 else None,
             )
             for r in rows
         ]
@@ -923,3 +1016,387 @@ class Store:
             limit,
             flt,
         )
+
+    @_serialized
+    def search_lines(
+        self,
+        *,
+        text: Sequence[str] = (),
+        exclude: Sequence[str] = (),
+        prefixes: Sequence[tuple[str | Network, PrefixRelation]] = (),
+        macs: Sequence[str] = (),
+        asns: Sequence[int | str] = (),
+        communities: Sequence[str] = (),
+        interfaces: Sequence[str] = (),
+        hostname: str | None = None,
+        vendor: str | None = None,
+        kind: SnapshotKind | None = None,
+        command: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        latest_only: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+        timeout: float | None = 5.0,
+    ) -> list[Hit]:
+        """Lines satisfying **all** the given conditions at once (the search service's engine).
+
+        Every condition applies to the same line: ``text`` terms (case-insensitive substrings),
+        ``prefixes`` as ``(prefix, relation)``, ``macs`` (any notation), ``asns``,
+        ``communities`` and ``interfaces`` (short/long forms, normalized for ``vendor`` when it
+        is a known vendor family). ``exclude`` terms must not occur in the line. At least one
+        positive condition is required (:class:`InvalidInputError` otherwise).
+
+        Observation filters: ``hostname`` (``*``/``?`` glob, case-insensitive), ``vendor``,
+        ``kind``, ``command`` (case-insensitive prefix), ``since``/``until`` (inclusive, on
+        ``captured_at``) and ``latest_only`` (newest observation per ``(hostname, kind,
+        command)``; with ``until`` the newest one at or before it). Text terms of 3+ characters
+        use the FTS index, shorter ones a ``LIKE`` filter (a scan). Results are newest
+        observation first, then line number, without duplicates; each hit reports the newest
+        qualifying observation of its content.
+
+        Two plans give the same answer. A selective query (its most selective index has at most
+        ``_SELECTIVE_MAX`` rows) is answered from that index and sorted. A broad one walks the
+        qualifying observations newest first and looks for matching lines content by content,
+        stopping as soon as ``offset + limit`` hits are known, so a common term costs a few
+        contents and not every match.
+
+        ``timeout`` (seconds, default 5, ``None`` for no limit) bounds the time spent in SQLite
+        so that no query can hold the store lock indefinitely: past it the query is interrupted
+        and :class:`QueryTimeoutError` is raised.
+        """
+        self._check_limit(limit)
+        if offset < 0:
+            raise InvalidInputError("offset must be >= 0")
+        flt = _Filter(
+            hostname,
+            kind,
+            latest_only,
+            vendor=vendor,
+            command=command,
+            since=since,
+            until=until,
+        )
+        cond = _LineConditions(text, exclude, prefixes, macs, asns, communities, interfaces, vendor)
+        try:
+            with self._deadline(timeout):
+                return self._run_lines(cond, flt, limit, offset)
+        except sqlite3.OperationalError as exc:
+            message = str(exc).lower()
+            if "interrupted" in message:
+                raise QueryTimeoutError(
+                    f"search took longer than {timeout:g} s and was stopped; narrow the query"
+                ) from exc
+            if any(marker in message for marker in _FTS_ERRORS):
+                raise QuerySyntaxError(f"invalid search query: {exc}") from exc
+            raise
+
+    def _run_lines(self, cond: _LineConditions, flt: _Filter, limit: int, offset: int) -> list[Hit]:
+        """Choose the plan for ``cond`` and run it."""
+        plan = cond.choose_plan(self._conn)
+        if plan == "empty":
+            return []
+        if plan == "broad":
+            return self._search_broad(cond, flt, limit, offset)
+        source, where = cond.driver(broad=False)
+        # The newest qualifying observation is looked up once per distinct content, not
+        # once per matching line.
+        sql = (
+            f"WITH h AS MATERIALIZED (SELECT {cond.distinct(broad=False)}"
+            f"l.content_id AS cid, l.line_no AS ln, l.text AS txt FROM {source}"
+            f" WHERE {' AND '.join(where)}),"
+            f" p AS MATERIALIZED (SELECT cid, {flt.pick('cid')} AS oid"
+            " FROM (SELECT DISTINCT cid FROM h))"
+            " SELECT h.cid, h.ln, NULL, h.txt, o.hostname, o.captured_at, o.kind,"
+            " o.command, o.vendor FROM h JOIN p ON p.cid = h.cid"
+            " JOIN observations o ON o.id = p.oid"
+            " ORDER BY o.captured_at DESC, o.id DESC, h.ln LIMIT :limit OFFSET :offset"
+        )
+        params = {**cond.params, **flt.params, "limit": limit, "offset": offset}
+        return self._to_hits(self._conn.execute(sql, params).fetchall())
+
+    @contextmanager
+    def _deadline(self, timeout: float | None) -> Iterator[None]:
+        """Interrupt the running statement once ``timeout`` seconds have passed."""
+        if timeout is None:
+            yield
+            return
+        end = time.monotonic() + timeout
+        self._conn.set_progress_handler(lambda: int(time.monotonic() >= end), _PROGRESS_OPS)
+        try:
+            yield
+        finally:
+            self._conn.set_progress_handler(None, 0)
+
+    def _search_broad(
+        self, cond: _LineConditions, flt: _Filter, limit: int, offset: int
+    ) -> list[Hit]:
+        """Broad plan of :meth:`search_lines`: newest qualifying observation first, batched."""
+        stream = self._conn.execute(
+            "SELECT o2.id, o2.content_id, o2.hostname, o2.captured_at, o2.kind, o2.command,"
+            f" o2.vendor FROM observations o2 WHERE 1 = 1{flt.sql}"
+            " ORDER BY o2.captured_at DESC, o2.id DESC",
+            flt.params,
+        )
+        try:
+            return self._walk_stream(stream, cond, offset, limit)
+        finally:
+            stream.close()
+
+    def _walk_stream(
+        self, stream: sqlite3.Cursor, cond: _LineConditions, offset: int, limit: int
+    ) -> list[Hit]:
+        need = offset + limit + 1
+        seen: set[str] = set()
+        hits: list[Hit] = []
+        batch_size = 4
+        while len(hits) < need:
+            rows = stream.fetchmany(batch_size)
+            if not rows:
+                break
+            fresh = []
+            for row in rows:
+                if row[1] not in seen:  # the first (newest) observation represents a content
+                    seen.add(row[1])
+                    fresh.append(row)
+            if not fresh:
+                continue
+            source, where = cond.driver(broad=True)
+            marks = ", ".join(f":c{i}" for i in range(len(fresh)))
+            sql = (
+                f"SELECT {cond.distinct(broad=True)}l.content_id, l.line_no, l.text FROM {source}"
+                f" WHERE {' AND '.join(where)} AND {cond.content_column} IN ({marks})"
+                " ORDER BY l.line_no"
+            )
+            params = {**cond.params, **{f"c{i}": row[1] for i, row in enumerate(fresh)}}
+            by_content: dict[str, list[tuple[int, str]]] = {}
+            for content_id, line_no, line in self._conn.execute(sql, params):
+                by_content.setdefault(content_id, []).append((line_no, line))
+            for row in fresh:
+                for line_no, line in by_content.get(row[1], ()):
+                    hits.append(
+                        self._to_hits([(row[1], line_no, None, line, *row[2:6], row[6])])[0]
+                    )
+            batch_size = min(batch_size * 2, _MAX_BATCH)
+        return hits[offset : offset + limit]
+
+
+_PROGRESS_OPS = 10_000
+"""SQLite VM steps between deadline checks."""
+_SELECTIVE_MAX = 2000
+"""A search whose most selective index has at most this many rows is sorted as a whole."""
+_MAX_BATCH = 256
+
+
+class _LineConditions:
+    """The line-level conditions of :meth:`Store.search_lines` as SQL fragments."""
+
+    def __init__(
+        self,
+        text: Sequence[str],
+        exclude: Sequence[str],
+        prefixes: Sequence[tuple[str | Network, PrefixRelation]],
+        macs: Sequence[str],
+        asns: Sequence[int | str],
+        communities: Sequence[str],
+        interfaces: Sequence[str],
+        vendor: str | None,
+    ) -> None:
+        self.params: dict[str, object] = {}
+        params = self.params
+        # (priority, table, where); the lowest priority number drives the query.
+        self.typed: list[tuple[int, str, str]] = []
+        typed = self.typed
+        for i, raw_mac in enumerate(macs):
+            norm = normalize_mac(raw_mac)
+            if norm is None:
+                raise InvalidInputError(f"not a MAC address: {raw_mac!r}")
+            params[f"mac{i}"] = norm
+            typed.append((0, "macs", f"mac = :mac{i}"))
+        for i, comm in enumerate(communities):
+            params[f"com{i}"] = _clean(comm).strip().lower()
+            typed.append((1, "communities", f"community = :com{i}"))
+        for i, (prefix, relation) in enumerate(prefixes):
+            net = parse_network(prefix) if isinstance(prefix, str) else prefix
+            if net is None:
+                raise InvalidInputError(f"not an IP address or prefix: {prefix!r}")
+            version, start, end = bounds(net)
+            if relation == "exact":
+                frag = '"version" = :version AND "start" = :start AND "end" = :end'
+            elif relation in ("inside", "covering", "overlaps"):
+                frag = self._ip_fragment(relation, net)
+            else:
+                raise InvalidInputError(f"unknown relation: {relation!r}")
+            for name in ("version", "start", "end"):
+                frag = frag.replace(f":{name}", f":ip{i}{name}")
+            params.update({f"ip{i}version": version, f"ip{i}start": start, f"ip{i}end": end})
+            for k, (_, sup_start, sup_end) in enumerate(self._supernets(relation, net)):
+                params[f"ip{i}s{k}"] = sup_start
+                params[f"ip{i}e{k}"] = sup_end
+                frag = frag.replace(f":sup_s{k}", f":ip{i}s{k}").replace(
+                    f":sup_e{k}", f":ip{i}e{k}"
+                )
+            typed.append((2, "ip_addrs", frag))
+        for i, name in enumerate(interfaces):
+            clean_name = _clean(name).strip()
+            if not clean_name:
+                raise InvalidInputError("interface name must not be empty")
+            try:
+                norm_if = normalize_interface(clean_name, vendor)
+            except ValueError:  # vendor id unknown to netaddr-search (third-party plugin)
+                norm_if = normalize_interface(clean_name)
+            params[f"if{i}"] = norm_if.lower()
+            typed.append((3, "interfaces", f"norm_key = :if{i}"))
+        for i, asn in enumerate(asns):
+            digits = str(asn).strip()
+            if digits[:2].upper() == "AS":
+                digits = digits[2:]
+            if not digits.isdigit() or not 1 <= int(digits) <= 4294967295:
+                raise InvalidInputError(f"not an AS number: {asn!r}")
+            params[f"asn{i}"] = int(digits)
+            typed.append((4, "asns", f"asn = :asn{i}"))
+
+        fts_terms: list[str] = []
+        self.like_where: list[str] = []
+        like_index = 0
+        for term in text:
+            clean_term = _clean(term).strip()
+            if not clean_term:
+                raise InvalidInputError("empty search term")
+            if len(clean_term) >= _MIN_FTS_CHARS:
+                fts_terms.append(clean_term)
+            else:
+                params[f"lk{like_index}"] = clean_term
+                self.like_where.append(f"rs_contains(l.text, :lk{like_index})")
+                like_index += 1
+        if not (typed or fts_terms or self.like_where):
+            raise InvalidInputError("a search needs at least one positive term or typed filter")
+        self.fts = bool(fts_terms)
+        self.fts_count = len(fts_terms)
+        if fts_terms:
+            params["fts"] = " AND ".join(quote_fts_literal(t) for t in fts_terms)
+            params.update({f"ft{i}": t for i, t in enumerate(fts_terms)})
+        for i, term in enumerate(exclude):
+            clean_term = _clean(term).strip()
+            if not clean_term:
+                raise InvalidInputError("empty search term")
+            params[f"ex{i}"] = clean_term
+            self.like_where.append(f"NOT rs_contains(l.text, :ex{i})")
+        # Which index starts each plan (see choose_drivers): the most selective typed table
+        # for the broad plan; any of them or the FTS index for the selective one.
+        first = min(typed, key=lambda t: t[0]) if typed else None
+        self.typed_driver = {False: first, True: first}
+        self.fts_driver = first is None and self.fts
+
+    def distinct(self, *, broad: bool) -> str:
+        return "DISTINCT " if self.typed_driver[broad] is not None else ""
+
+    @property
+    def content_column(self) -> str:
+        """Column that names the content in the broad plan's FROM clause."""
+        return "x.content_id" if self.typed_driver[True] is not None else "l.content_id"
+
+    @staticmethod
+    def _supernets(relation: str, net: Network) -> list[tuple[int, bytes, bytes]]:
+        """Bounds of every network that could contain ``net`` (for covering and overlaps)."""
+        if relation == "inside":
+            return []
+        last = net.prefixlen if relation == "covering" else net.prefixlen - 1
+        return [bounds(net.supernet(new_prefix=n)) for n in range(last + 1)]
+
+    @classmethod
+    def _ip_fragment(cls, relation: str, net: Network) -> str:
+        """SQL for rows related to ``net``.
+
+        Containing networks are found with one exact lookup per possible prefix length (at most
+        33 or 129) on the ``(version, start, end)`` index; a ``start <= x AND end >= y`` range
+        would scan half of the table. (``(start, end) IN (VALUES ...)`` uses the index fully; the
+        same as an ``OR`` of equalities does not.)
+        """
+        # The upper bound on start keeps the index range tight.
+        inside = '"version" = :version AND "start" >= :start AND "start" <= :end AND "end" <= :end'
+        pairs = ", ".join(
+            f"(:sup_s{k}, :sup_e{k})" for k, _ in enumerate(cls._supernets(relation, net))
+        )
+        covering = f'"version" = :version AND ("start", "end") IN (VALUES {pairs})' if pairs else ""
+        if relation == "inside":
+            return inside
+        if relation == "covering":
+            return covering
+        return f"({inside}) OR ({covering})" if pairs else inside
+
+    def choose_plan(self, conn: sqlite3.Connection) -> Literal["empty", "selective", "broad"]:
+        """Pick the plan and the index that starts it.
+
+        Every positive indexed condition is counted (stopping just above ``_SELECTIVE_MAX``
+        rows). A condition without a single row means no results. If the smallest count is
+        small the query is *selective* and starts from that index; otherwise it is *broad*
+        and starts from the smallest typed table, if there is one. Text shorter than 3
+        characters alone has no index, so it is broad.
+        """
+        cap = {"cap": _SELECTIVE_MAX + 1}
+        candidates: list[tuple[int, int, tuple[int, str, str] | None]] = []
+        for entry in self.typed:
+            sql = f"SELECT COUNT(*) FROM (SELECT 1 FROM {entry[1]} WHERE {entry[2]} LIMIT :cap)"
+            count = conn.execute(sql, {**self.params, **cap}).fetchone()[0]
+            if count == 0:
+                return "empty"
+            candidates.append((count, entry[0], entry))
+        if self.fts:
+            sql = (
+                "SELECT COUNT(*) FROM (SELECT 1 FROM lines_fts WHERE lines_fts MATCH :fts"
+                " LIMIT :cap)"
+            )
+            count = conn.execute(sql, {**self.params, **cap}).fetchone()[0]
+            if count == 0:
+                return "empty"
+            candidates.append((count, 99, None))
+        if not candidates:
+            return "broad"
+        best = min(candidates, key=lambda c: c[:2])
+        self.typed_driver[False] = best[2]
+        self.fts_driver = best[2] is None
+        typed_only = [c for c in candidates if c[2] is not None]
+        self.typed_driver[True] = min(typed_only, key=lambda c: c[:2])[2] if typed_only else None
+        return "selective" if best[0] <= _SELECTIVE_MAX else "broad"
+
+    def driver(self, *, broad: bool) -> tuple[str, list[str]]:
+        """``(FROM clause, WHERE terms)``; the table alias of the line is ``l``.
+
+        The selective plan starts from the most selective index (a typed table or the FTS
+        index, else ``lines``). The broad plan restricts to a few contents, so it must not start
+        from an index that returns every match: the text conditions become per-line checks.
+        """
+        where: list[str] = []
+        # No per-line FTS probe: FTS5 re-runs the whole MATCH for it. Checking the few lines
+        # of the chosen contents directly is much cheaper and gives the same answer.
+        text_check = " AND ".join(f"rs_contains(l.text, :ft{i})" for i in range(self.fts_count))
+        driver = self.typed_driver[broad]
+        if driver is not None:
+            _, table, cond = driver
+            # The broad plan looks at a few contents: reach the rows through the content index
+            # (the range index on addresses would scan every row in the prefix instead).
+            indexed = " INDEXED BY ix_ip_content" if broad and table == "ip_addrs" else ""
+            source = (
+                f"{table} x{indexed} JOIN lines l"
+                " ON l.content_id = x.content_id AND l.line_no = x.line_no"
+            )
+            where.append(f"({cond})")
+        elif self.fts_driver and not broad:
+            source = "lines_fts f JOIN lines l ON l.id = f.rowid"
+            where.append("lines_fts MATCH :fts")
+        else:
+            source = "lines l"
+        if self.fts and not (self.fts_driver and not broad):
+            where.append(text_check)
+        for entry in self.typed:
+            if entry is not driver:
+                _, table, cond = entry
+                # Reach address rows through the (content, line) index; the planner would
+                # otherwise pick the range index and scan the whole prefix for every line.
+                hint = " INDEXED BY ix_ip_content" if table == "ip_addrs" else ""
+                where.append(
+                    f"EXISTS (SELECT 1 FROM {table}{hint} WHERE content_id = l.content_id"
+                    f" AND line_no = l.line_no AND ({cond}))"
+                )
+        return source, where + self.like_where

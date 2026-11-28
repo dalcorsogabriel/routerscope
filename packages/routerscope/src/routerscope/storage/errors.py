@@ -40,3 +40,7 @@ class InvalidInputError(StorageError, ValueError):
 
 class DatabaseBusyError(StorageError):
     """The database stayed locked by another connection longer than the busy timeout."""
+
+
+class QueryTimeoutError(StorageError):
+    """A search ran longer than its time limit and was interrupted (narrow the query)."""

@@ -26,6 +26,7 @@ nav:
   - Home: index.md
   - Architecture: architecture.md
   - Storage: storage.md
+  - Search: search.md
   - Command parsers: commands.md
   - Diff: diff.md
   - Importers:
