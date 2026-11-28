@@ -44,10 +44,33 @@ archives) is refused with exit code 2: convert the capture to UTF-8 first.
 The tool refuses a path inside a git repository; keep it elsewhere (`*.sanitize-map*` is also
 git-ignored as a second guard) and never commit it.
 
-Known gaps, so review the output: VRF, route-map, prefix-list and ACL names, aliases and scripts,
-circuit IDs in names, `show interfaces description` style tables, a `sysname`-like word in the
-middle of a prose line, a bare 12-digit hex MAC without a "mac" word next to it, and a Junos
-`community NAME {` outside an `snmp { }` block.
+Also covered since the second security review: `Label : value` forms with blanks before the
+separator, SNMPv3 keys and users on every vendor, IPsec/keychain/MSDP keys, RouterOS `/export`
+lines continued with a trailing backslash, Junos `| display xml|json`, secret-column tables, user
+names in preambles (`... by USER`), logs, prompts, `ssh` commands and `show users` tables, neighbor
+host names in CDP/LLDP/IS-IS/RouterOS tables, Huawei `header` blocks, Junos `message`/`annotate`,
+SR OS `motd`, RouterOS `;;;` comments, certificate names, BarCode/CLEI/chassis IDs and AS numbers
+in community, RPL, regex and headerless table contexts.
+
+Known gaps, so review the output (each has a case in
+`packages/routerscope/tests/sanitize/test_review2_corpus.py`):
+
+- names of VRFs, route-maps, prefix-lists, ACLs, peer-groups, AAA groups/templates, SNMP views and
+  groups, aliases, scripts and RouterOS list/queue/profile names; single-label domain names;
+- comment lines (`!`, `#`, `/* */`), `show interfaces description` tables and `sysDescr` text;
+- commands typed on a workstation (`sshpass`, `curl`, `snmpwalk`), HTTP headers, environment
+  variables, EEM/RouterOS script bodies;
+- a secret on the line after its keyword (`secret` newline `"value"`, a `Password:` prompt);
+- public keys, key hashes, certificate bodies that are not hex, file names;
+- AS numbers in asdot notation (`15169.5`) and a path line such as `1299 3356` with no
+  `Paths:`/`from` context; headerless `show ip bgp` rows treat only the first number after the
+  next hop as a non-AS column (a non-zero local preference plus weight is rewritten);
+- a `sysname`-like word in the middle of a prose line, a bare 12-digit hex MAC without a "mac"
+  word, a Junos `community NAME {` outside an `snmp { }` block, IS-IS `Name:` without an IS-IS
+  header nearby, call-home `site-id`, SNMP engine IDs that are not hex.
+
+Performance: roughly linear; a 5 MB configuration with many distinct public addresses sanitizes
+in about 30 s and is checked in about 16 s on a laptop.
 
 ### Check mode
 
@@ -62,6 +85,11 @@ has an archive or image suffix, is itself a finding (`binary`). Two layers run o
    keyword followed by something that is not `<redacted>`, domain names, MACs that are not in the
    documentation range, EUI-64 interface IDs, serial lines, and description, comment, location,
    contact or banner text that is not `desc-N`. Markdown files only get layer 1.
+
+`--check` exits 2 with an error when a path is empty or missing, or a wildcard matches nothing
+(Git Bash drive paths such as `/c/work/*` are read as `C:/work/*` on Windows). The second opinion
+also flags user names, SNMP engine IDs, BarCode values, Junos/SR OS message text and RouterOS
+`;;;` comments.
 
 Credential values are never printed. CI scans `fixtures/` and `packages/*/tests/data` only. Test
 files that deliberately contain public addresses or credential-looking commands (for example
