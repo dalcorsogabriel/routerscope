@@ -4,3 +4,5 @@
 fixtures/** -text
 # Probe corpus with deliberate CRLF and lone CR line endings
 packages/routerscope/tests/sanitize/cases/review2/** -text
+# Vendored front-end assets are hashed byte for byte
+packages/routerscope/src/routerscope/ui/static/htmx.min.js -text
