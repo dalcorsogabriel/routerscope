@@ -169,7 +169,7 @@ RULES: tuple[Rule, ...] = (
     rule(
         "community-label",
         r"(?<![\w-])community(?:[ -](?:name|string))?[ \t]*[:=][ \t]*"
-        rf"(?!(?:\d+:\d+|no-|internet|local-as|none|additive)){_DENY}{_V}",
+        rf"(?!(?:\d+:\d+|[a-z]{{1,8}}:\d|no-|internet|local-as|none|additive)){_DENY}{_V}",
     ),
     rule(
         "md5",

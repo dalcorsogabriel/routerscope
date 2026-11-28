@@ -54,21 +54,39 @@ _DIGITS = re.compile(r"(?<![\d.:])\d{1,10}(?![\d.:])")
 _REGEX_ASN = re.compile(r"(?<=[_^(|\s\"'\[])(?P<asn>\d{1,10})(?=[_$)|+*?\s\"'\];\\]|$)")
 _REGEX_KW = re.compile(r"\b(?:permit|deny)\b", re.IGNORECASE)
 _REGEX_KW2 = re.compile(r"\b(?:ios-regex|expression|bgp-as-path)\b", re.IGNORECASE)
-_REGEX_JUNOS = re.compile(r"\bas-path\s+\S+\s+(?=\")", re.IGNORECASE)
+_REGEX_JUNOS = re.compile(r"\bas-path\s+\S+\s+(?:regex\s+)?(?=\")", re.IGNORECASE)
 _COMM_CTX = re.compile(
     r"communit|route-target|route-distinguisher|vpn-target|vrf-target|\brt\b|\brd\b|\bsoo\b"
-    r"|\bmembers\b|target:|origin:|large:|ext:",
+    r"|\bmembers\b|target:|origin:|large:|ext:|[a-z]-target\b",
     re.IGNORECASE,
 )
 _COMM = re.compile(
     r"(?:(?<![\w:.-])|(?<=target:)|(?<=origin:)|(?<=soo:)|(?<=large:)|(?<=ext:)|(?<=rt:))"
-    r"(?P<asn>\d{1,10}):\d{1,10}(?::\d{1,10})?(?![\w:.])"
+    r"(?P<asn>\d{1,10}):\d{1,10}(?::\d{1,10})?(?![\w:.])",
+    re.IGNORECASE,
+)
+# "(15169:*)" in an XR community match, "^15169:.*" in a Junos regex
+_COMM_WILD = re.compile(r"(?<![\w.:-])(?P<asn>\d{1,10})(?=:(?:\*|\.|\[|\())")
+_RPL_AS = re.compile(
+    r"(?:neighbors-any|passes-through|neighbor-is|originates-from|as-path-regexp)\s+'?"
+    r"(?P<list>\d{1,10}(?:[ \t]+\d{1,10})*)(?![\d.:])",
+    re.IGNORECASE,
+)
+_ROS_PATH = re.compile(r"(?<![\w-])(?:bgp[-.])?as-path=\"?(?P<list>\d{1,10}(?:[, ]+\d{1,10})*)")
+_PATH_ITEM = r"(?:\d{1,10}|\{[\d, ]+\}|\([\d ]+\))"
+_SROS_PATH_HEADER = re.compile(r"^\s+As-Path(?:\s+\S+)?\s*$", re.IGNORECASE)
+_SROS_PATH_ROW = re.compile(r"^\s+(?P<l>\d{1,10}(?: \d{1,10})*)(?=\s|$)(?!\.)")
+# a "show ip bgp" row with no header: status, prefix, next hop, up to 3 numbers, path, origin
+_BGP_ROW = re.compile(
+    rf"^\s*[sdhirSmbf*>]{{1,6}}\s*(?:(?:\d{{1,3}}\.){{3}}\d{{1,3}}|[0-9a-fA-F:]+)/\d{{1,3}}\s+"
+    rf"(?:\S+\s+)(?P<p>(?:{_PATH_ITEM}\s+)*{_PATH_ITEM}?)\s*(?P<o>[ie?])\s*$"
 )
 _IP = r"(?:(?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]*:[0-9a-fA-F:]+)(?:%\S+)?"
 _PEER_HEADER = re.compile(r"^\s*(?:(?:Neighbor|Peer)\b.*\bAS\b|AS\s+PktRcvd)")
 _PEER_ROW = re.compile(rf"^\s*(?:{_IP}\s+)?(?:\d\s+)?(?P<asn>\d{{1,10}})(?=\s+\d+\s+\d+\s)")
+# "10.1.1.1  4  15169  100  100 ..." (version column, then the AS), with or without a header
+_PEER_ROW_V = re.compile(rf"^\s*{_IP}\s+[46]\s+(?P<asn>\d{{1,10}})(?=\s+\d+\s+\d+(?:\s|$))")
 _BGP_HEADER = re.compile(r"^\s*(?:Network|Prefix)\b.*?(?P<p>Path/Ogn|AS[ -]?Path|Path)\s*$")
-_PATH_ITEM = r"(?:\d{1,10}|\{[\d, ]+\}|\([\d ]+\))"
 _PATH_TAIL = re.compile(rf"^(?P<p>(?:{_PATH_ITEM}[ \t]+)*(?:{_PATH_ITEM})?)(?P<o>[ie?])[ \t]*$")
 _PATHS_START = re.compile(r"^\s*(?:Paths:\s*\(|Path\s+#\d+:)")
 _NUM_LINE = re.compile(r"^\s+(?P<l>\d{1,10}(?:\s+\d{1,10})*)\s*(?:,.*)?$")
@@ -88,6 +106,8 @@ def iter_asn_spans(text: str) -> list[AsnSpan]:
 
     lines = list(split_lines(text))
     peer_table = False
+    peer_has_v = False
+    sros_path = False
     path_col: int | None = None
     in_paths = False
     for i, line in enumerate(lines):
@@ -124,10 +144,29 @@ def iter_asn_spans(text: str) -> list[AsnSpan]:
         if _COMM_CTX.search(body):
             for m in _COMM.finditer(body):
                 add(off, m)
-        if _PEER_HEADER.match(body):
+            for m in _COMM_WILD.finditer(body):
+                add(off, m)
+        for rx in (_RPL_AS, _ROS_PATH):
+            for m in rx.finditer(body):
+                add_digits(off, body, m.start("list"), m.end("list"))
+        if _SROS_PATH_HEADER.match(body):
+            sros_path = True
+        elif not body[0].isspace() and not body.strip("-= "):
+            sros_path = False
+        elif sros_path and (sm := _SROS_PATH_ROW.match(body)):
+            add_digits(off, body, sm.start("l"), sm.end("l"))
+        if (vm := _PEER_ROW_V.match(body)) is not None:
+            add(off, vm)
+        elif _PEER_HEADER.match(body):
             peer_table = True
-        elif peer_table and (pm := _PEER_ROW.match(body)):
+            peer_has_v = re.search(r"\bV\b", body) is not None
+        elif peer_table and not peer_has_v and (pm := _PEER_ROW.match(body)):
             add(off, pm)
+        if path_col is None and (rm := _BGP_ROW.match(body)) is not None:
+            # no header to tell the metric/local-pref/weight columns apart: skip the first number
+            digits = list(_DIGITS.finditer(body, rm.start("p"), rm.end("p")))
+            for dm in digits[1:]:
+                found[(off + dm.start(), off + dm.end())] = int(dm.group())
         hm = _BGP_HEADER.match(body)
         if hm:
             path_col = hm.start("p")
