@@ -1,0 +1,3 @@
+# Hand-written synthetic test data (no captured device output).
+# The fixture check skips only its free-text and user-name heuristics here;
+# secrets, keys, public addresses and ASNs are still checked.

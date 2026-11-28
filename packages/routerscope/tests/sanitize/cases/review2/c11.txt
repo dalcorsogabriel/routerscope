@@ -1,0 +1,44 @@
+=== cert1
+crypto pki certificate chain T
+ certificate self-signed 01
+  30820123 DEADBEEF 12345678
+  ABCDEF01 23456789
+  	quit
+=== cert2
+crypto pki certificate chain T
+ certificate ca 01
+  30820123DEADBEEF
+	quit
+=== cert3 xr
+ certificate ca 01
+  30820123DEADBEEF
+ quit
+=== cert4 ios17
+crypto pki certificate chain TP-self-signed-1
+ certificate self-signed 01
+  30820123 DEADBEEF
+        quit
+=== cert5 crlf
+crypto pki certificate chain T
+ certificate ca 01
+  30820123 DEADBEEF
+  quit
+=== cert6 CRLF
+crypto pki certificate chain T
+ certificate ca 01
+  30820123 DEADBEEF
+  ABCDEF
+=== cert7 hex lowercase
+ certificate ca 01
+  30820123 deadbeef
+  quit
+=== cert8 no indent lines
+ certificate ca 01
+30820123 DEADBEEF
+quit
+=== cert9 trailing text on head
+ certificate ca 01 (extra)
+  30820123 DEADBEEF
+  quit
+=== cert10 nvram
+ certificate self-signed 01 nvram:IOS-Self-Sig#1.cer

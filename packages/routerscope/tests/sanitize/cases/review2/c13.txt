@@ -1,0 +1,145 @@
+=== junos xml
+<snmp><community><name>ZQ1</name><authorization>read-only</authorization></community></snmp>
+<authentication-key>ZQ2</authentication-key>
+<root-authentication><plain-text-password-value>ZQ2b</plain-text-password-value></root-authentication>
+<secret>ZQ3</secret>
+=== junos json
+"community" : [ { "name" : "ZQ4", "authorization" : "read-only" } ]
+"plain-text-password-value" : "ZQ5"
+"authentication-key" : "ZQ6"
+"secret": "$9$ZQ7"
+=== huawei pass-phrase
+ security wpa2 psk pass-phrase cipher ZQ1
+ security wpa2 psk pass-phrase simple ZQ2
+ security wpa psk pass-phrase cipher ZQ3 aes
+ security-profile name p
+  security wpa2 psk hex ZQ4
+=== engine
+snmp-agent local-engineid 800007DB03ABCDEF012345
+snmp-server engineID local 800000090300ABCDEF012345
+engineID 80000009030000AABBCCDD
+ snmp-server engineID remote 192.0.2.1 80000009030000AABBCCEE
+Local SNMP engineID: 80000009030000AABBCCFF
+SNMP Engine ID: 800007DB03001122334455
+set snmp engine-id local ZQ-x
+set snmp v3 engine-id local ABC
+engine-id 8000
+=== sros classic
+        authentication-key 1 key "ZQ1" hash2 type message-digest
+        authentication-key 1 key ZQ2 hash type des
+        password "ZQ3" hash2
+        password ZQ4 hash
+        password "$2y$10$ZQ5"
+        community "ZQ6" hash r version both
+        community ZQ7 r version v2c
+        authentication-key "ZQ8" hash2
+        hash-key ZQ9
+        md5 "ZQ10"
+        auth-key ZQ11 hash2
+        authentication md5 "ZQ12" hash2
+        authentication-key "ZQ13"
+        message-digest-key 1 md5 "ZQ14" hash2
+        privacy-key "ZQ15" hash2
+        authentication sha "ZQ16" hash2
+        secret "ZQ17" hash2
+        key "ZQ18" hash2
+        key ZQ19
+        password-key ZQ20 
+=== sros md flat
+/configure system security user-params local-user user "ZQ1" password "$2y$ZQ1"
+/configure system security user-params local-user user "x" password "ZQ2"
+/configure system security snmp community "ZQ3" access-permissions r
+/configure system security snmp community "ZQ4" hash2 access-permissions r
+/configure system security snmp community "ZQ5" hash access-permissions rw
+/configure system security snmp community "ZQ6" 
+/configure router "Base" bgp group "G" authentication-key "ZQ7"
+/configure router "Base" bgp group "G" authentication-key "ZQ8" hash2
+/configure router "Base" ospf 0 area 0.0.0.0 interface "x" authentication-key "ZQ9"
+/configure router "Base" ospf 0 area 0.0.0.0 interface "x" message-digest-key 1 md5 "ZQ10"
+/configure router "Base" ospf 0 area 0.0.0.0 interface "x" message-digest-key 1 md5 "ZQ10b" hash2
+/configure router "Base" isis 0 interface "x" level 1 hello-authentication-key "ZQ11"
+/configure system security tacplus server 1 secret "ZQ12"
+/configure system security radius server 1 secret "ZQ13" hash2
+/configure system security user-params local-user user "x" public-keys rsa rsa-key 1 key-value "AAAAB3NzaC1ZQ14"
+/configure system security user-params local-user user "x" public-keys ecdsa ecdsa-key 1 key-value "AAAAE2VjZ"
+/configure system security dot1x radius-policy "p" servers server 1 secret "ZQ15"
+/configure system security tacplus server 1 secret "ZQ16" hash2
+/configure system security keychain "K" direction bi entry 1 authentication-key "ZQ17"
+/configure system security keychain "K" direction bi entry 1 authentication-key "ZQ18" hash2
+/configure system security keychain "K" direction bi entry 1 authentication-key "ZQ19" hash
+/configure system security snmp usm-community "ZQ20" group "g"
+/configure system security snmp usm-community "ZQ21" hash2 group "g"
+/configure system security user-params snmp authentication authentication-protocol hmac-sha-1 authentication-key "ZQ22"
+/configure system security user-params local-user user "x" snmp authentication sha password "ZQ23"
+/configure system security user-params local-user user "x" snmp authentication sha password "ZQ23" privacy aes-128-cfb-key password "ZQ24"
+/configure system security user-params local-user user "x" snmp authentication sha hash2 "ZQ25"
+/configure system security user-params local-user user "x" snmp authentication sha hash2 "ZQ25" privacy aes-128-cfb-key hash2 "ZQ26"
+/configure system ntp authentication-key 1 key "ZQ27" type message-digest
+/configure system ntp authentication-key 1 key "ZQ28" hash2 type message-digest
+=== sros md info
+            authentication-key "ZQ29" hash2
+            local-user {
+                user "ZQ30" {
+                    password "$2y$10$ZQ30"
+                    access {
+                        console true
+                    }
+                }
+            }
+            snmp {
+                community "ZQ31" {
+                    access-permissions r
+                    version v2c
+                }
+                community "ZQ32" hash2 {
+                }
+                usm-community "ZQ33" {
+                    group "x"
+                }
+            }
+=== sros md ntp
+            authentication-key 1 {
+                key "ZQ34" hash2
+                type message-digest
+            }
+            authentication-key 1 {
+                key "ZQ35"
+                type message-digest
+            }
+=== sros md tacplus
+            tacplus {
+                server 1 {
+                    ip-address 192.0.2.1
+                    secret "ZQ36" hash2
+                }
+            }
+=== sros md kc
+                        entry 1 {
+                            authentication-key "ZQ37" hash2
+                            algorithm aes-128-cmac-96
+                        }
+=== sros md snmpuser
+                        snmp {
+                            authentication {
+                                authentication-protocol hmac-sha-1
+                                authentication-key "ZQ38" hash2
+                                privacy-protocol cbc-des
+                                privacy-key "ZQ39" hash2
+                            }
+                        }
+=== sros md ipsec
+                        pre-shared-key "ZQ40" hash2
+                        pre-shared-key "ZQ41"
+=== sros md wlan
+                        key "ZQ42"
+                        key "ZQ43" hash2
+=== sros md bgp
+                    authentication-key "ZQ44" hash2
+                    password "ZQ45"
+                    md5-key "ZQ46"
+=== sros md ldp
+                    authentication-key "ZQ47"
+=== sros md rsvp
+                    authentication-key "ZQ48" hash2
+=== sros md ptp
+                    password "ZQ49" hash2

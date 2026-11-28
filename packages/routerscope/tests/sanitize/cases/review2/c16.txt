@@ -1,0 +1,149 @@
+=== huawei header ml
+header login information %
+ZQ1 Authorized only
+second ZQ1b line
+%
+return
+=== huawei header ml2
+header login information "
+ZQ2 line
+"
+=== huawei header same
+header shell information %ZQ3 text%
+=== nxos banner
+banner motd @
+ZQ4 line
+@
+=== ios banner letter
+banner motd c
+ZQ5 text
+c
+=== ios banner indent
+ banner exec ^C
+  ZQ6
+ ^C
+=== xr banner
+banner login "
+ZQ7 text
+"
+=== xr banner 2
+banner motd ^ZQ8 text ^
+=== xr banner 3
+banner motd #
+ZQ9
+#
+banner login #
+ZQ9b
+#
+=== junos
+login {
+    message "ZQ10 text";
+}
+=== ocnos banner
+banner motd ZQ11
+=== sros motd md
+/configure system login-control motd text "ZQ12"
+/configure system login-control pre-login-message message "ZQ13"
+=== sros classic motd
+    login-control
+        motd text "ZQ14"
+        pre-login-message "ZQ15" name
+        idle-timeout 5
+=== sros classic motd2
+        motd url ftp://ZQU16:ZQP16@192.0.2.1/motd.txt
+=== ros hotspot
+/ip hotspot profile set 0 html-directory=ZQ17
+=== junos set message
+set system login announcement "ZQ18"
+set system login message "ZQ19"
+=== ios exec
+line vty 0 4
+ exec-banner
+ motd-banner
+=== xr hostname
+hostname ZQ20
+=== cisco notes
+! ZQ21 comment
+!ZQ22 comment
+# ZQ23 comment
+## ZQ24 comment
+/* ZQ25 */
+; ZQ26
+=== junos annotation
+set system host-name x
+annotate system "ZQ27 annotation"
+=== junos comment
+    /* ZQ28 comment */
+    ## ZQ29 comment
+    # ZQ30 comment
+=== huawei remark
+ # ZQ31
+ undo shutdown
+ quit
+ traffic-filter inbound acl 3000 
+ rule 5 permit source 192.0.2.1 0 description ZQ32
+ rule 5 permit remark ZQ33
+=== cisco remark
+access-list 10 remark ZQ34
+ip access-list extended X
+ remark ZQ35 customer
+ 10 permit ip any any
+ deny ip any any log
+=== cisco name
+ name ZQ36
+vlan 10
+ name ZQ37
+ name ZQ37b
+=== cisco vlan huawei
+vlan 10
+ description ZQ38
+ name ZQ39
+=== cisco acl
+ip access-list extended ZQ40
+ permit ip host 192.0.2.1 any
+=== xr desc show
+Description: ZQ41
+=== ros comment show
+ 0 ;;; ZQ42 comment
+     chain=input action=accept
+=== ros comment show2
+;;; ZQ43
+=== ros print
+ 0 name="x" comment="ZQ44"
+=== alias exec
+alias exec ZQ45 show run
+=== snmp view
+snmp-server view ZQ46 iso included
+snmp-server group ZQ47 v3 priv
+snmp-server contact ZQ48
+snmp-server chassis-id ZQ49
+snmp-server location ZQ50
+=== sysdescr
+System Description: ZQ51
+sysDescr: ZQ52
+Description : ZQ53
+=== show int desc
+Interface                      Status         Protocol Description
+Gi0/1                          up             up       ZQ54 customer
+=== junos show int desc
+Interface       Admin Link Description
+ge-0/0/0        up    up   ZQ55 customer
+=== huawei dis int desc
+PHY: Physical
+Interface                     PHY     Protocol Description
+GE0/0/1                       up      up       ZQ56
+=== huawei dis ip int
+Interface   IP Address/Mask    Physical   Protocol VPN
+=== sros desc table
+Port Id      Admin Link Port    Cfg  Oper LAG/ Port Port Port   C/QS/S/XFP/
+                 State      MTU  MTU  Bndl Mode Encp Type  MDIMDX
+1/1/1        Up    Yes  Up    1514 1514    - netw null xgige
+Description : ZQ57
+=== sros show port desc
+Description        : ZQ58
+Interface          : x
+=== junos show int detail
+  Description: ZQ59
+  Link-level type: Ethernet
+=== junos show int
+  Description: ZQ60
