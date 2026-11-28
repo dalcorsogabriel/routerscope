@@ -50,6 +50,20 @@ class Rule:
         return any(self.ctx.search(t) for t in targets)
 
 
+class Stems:
+    """Cheap line pre-filter: ``search`` is truthy when the line holds any of the stems.
+
+    A lower-cased substring test is several times faster than a big regex alternation.
+    """
+
+    def __init__(self, *stems: str) -> None:
+        self.stems = tuple(s.lower() for s in stems)
+
+    def search(self, text: str) -> bool | None:
+        low = text.lower()
+        return True if any(s in low for s in self.stems) else None
+
+
 def rule(name: str, pattern: str, **kw: object) -> Rule:
     """Build a case-insensitive :class:`Rule`."""
     ctx = kw.pop("ctx", None)
@@ -74,11 +88,18 @@ def split_lines(text: str) -> Iterator[Line]:
         stripped = body.strip()
         if body.startswith("/") and _ROS_PATH.match(body):
             ros_path = stripped.lower()
-        elif (pm := _ROS_PROMPT.match(body)) is not None and (pm["cmd"] or pm["path"]):
+        elif (
+            body.startswith("[")
+            and (pm := _ROS_PROMPT.match(body)) is not None
+            and (pm["cmd"] or pm["path"])
+        ):
             ros_path = (pm["cmd"] or pm["path"]).strip().lower()
         if stripped:
-            expanded = body.expandtabs(8)
-            indent = len(expanded) - len(expanded.lstrip())
+            if body[0] in " 	":
+                expanded = body.expandtabs(8)
+                indent = len(expanded) - len(expanded.lstrip())
+            else:
+                indent = 0
             while stack and stack[-1][0] >= indent:
                 stack.pop()
             ctx = tuple(s for _, s in stack)

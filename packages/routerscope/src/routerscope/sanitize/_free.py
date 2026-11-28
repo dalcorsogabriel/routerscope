@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from routerscope.sanitize._lines import Rule, rule
+from routerscope.sanitize._lines import Rule, Stems, rule
 
 # trailing ";" and Junos "## comment" / "/* comment */" after a value are not part of it
 _END = r"(?=\s*;?\s*(?:##.*|/\*.*)?$)"
@@ -219,10 +219,21 @@ QUOTED_RES = (
 
 # Cheap pre-filter: every FREE_RULES entry needs one of these stems on the line. A test checks
 # that the filter never changes a result; add a stem when a rule needs a new keyword.
-FREE_TRIGGER = re.compile(
-    r"descr|remark|contact|locat|header|banner|name|user|chap|building|floor|rack|region|postal"
-    r"|login|motd|note|comment|supplicant|-script|=|ssh|scp|sftp|telnet|ftp|accepted|failed"
-    r"|snmp|usm|security|configure|;;;|last|nvram|configured|added|changed|removed|deleted"
-    r"|phone|street|customer|contract|organi",
-    re.IGNORECASE,
+FREE_TRIGGER = Stems(
+    *(
+        "descr",
+        "remark",
+        "contact",
+        "locat",
+        "header",
+        "banner",
+        "name",
+        "user",
+        "chap",
+        "building",
+    ),
+    *("floor", "rack", "region", "postal", "login", "motd", "note", "comment", "supplicant"),
+    *("-script", "=", "ssh", "scp", "sftp", "telnet", "ftp", "accepted", "failed", "snmp", "usm"),
+    *("security", "configure", ";;;", "last", "nvram", "configured", "added", "changed", "removed"),
+    *("deleted", "phone", "street", "customer", "contract", "organi"),
 )

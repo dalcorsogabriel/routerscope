@@ -17,7 +17,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from typing import NamedTuple
 
-from routerscope.sanitize._lines import Line, Rule, apply_edits, rule, split_lines
+from routerscope.sanitize._lines import Line, Rule, Stems, apply_edits, rule, split_lines
 
 PLACEHOLDER = "<redacted>"
 
@@ -237,12 +237,89 @@ RULES: tuple[Rule, ...] = (
 # Cheap pre-filter: every rule above needs at least one of these stems on the line, so a line
 # without any of them is skipped (about 3x faster on real configurations). A test checks that
 # the filter never changes a result; add a stem here when a rule needs a new keyword.
-_TRIGGER = re.compile(
-    r"pass|pwd|secret|key|psk|token|bearer|community|cred|enablepw|hexadecimal|ascii-text|cipher"
-    r"|\$|%\^%#|%@%@|://|snmp|auth|priv|md5|isakmp|ssid|ssh-|ecdsa|crypto|engine|ipsec|name="
-    r"|securityname",
-    re.IGNORECASE,
+_TRIGGER = Stems(
+    *("pass", "pwd", "secret", "key", "psk", "token", "bearer", "community", "cred", "enablepw"),
+    *("hexadecimal", "ascii-text", "cipher", "$", "%^%#", "%@%@", "://", "snmp", "auth", "priv"),
+    *(
+        "md5",
+        "isakmp",
+        "ssid",
+        "ssh-",
+        "ecdsa",
+        "crypto",
+        "engine",
+        "ipsec",
+        "name=",
+        "securityname",
+    ),
 )
+
+# Per-rule pre-filter: a rule can only match a line that holds one of its stems (lower case).
+# Every rule must be listed (a test enforces it); a test also checks that the filter never
+# changes a result.
+_K = ("key", "psk", "token", "bearer", "community", "cred", "enablepw", "hexadecimal", "ascii-text")
+_RULE_STEMS: dict[str, tuple[str, ...]] = {
+    "vrp-blob": ("%^%#",),
+    "vrp-blob-old": ("%@%@",),
+    "url-credentials": ("://",),
+    "url-user": ("://",),
+    "msdp-password": ("msdp",),
+    "ipsec-spi": ("ipsec",),
+    "password": ("pass", "pwd", "secret"),
+    "key-keyword": (*_K, "pass", "secret"),
+    "pass-word": ("pass",),
+    "cipher": ("cipher",),
+    "key-typed": ("key",),
+    "config-key": ("key",),
+    "aaa-key": ("key",),
+    "key-line": ("key",),
+    "auth-key-word": ("key",),
+    "assign": ("pass", "secret", "token", "psk", "key"),
+    "colon": ("pass", "secret", "key", "token", "psk"),
+    "hash": ("$",),
+    "xml-secret": ("<",),
+    "xml-community": ("<community",),
+    "json-secret": ('"',),
+    "json-community": ("community",),
+    "snmp-community": ("community",),
+    "snmp-host": ("snmp-server",),
+    "securityname": ("securityname",),
+    "community-block": ("community",),
+    "community-flat": ("community",),
+    "community-flat-bare": ("community",),
+    "ros-snmp-name": ("name=",),
+    "snmp-user": ("auth", "priv"),
+    "snmp-user-bare": ("snmp-server",),
+    "sros-snmp-auth": ("authentication",),
+    "sros-snmp-priv": ("privacy",),
+    "entry-key": ("key",),
+    "key-label": ("key",),
+    "community-label": ("community",),
+    "md5": ("md5",),
+    "auth-header": ("authorization",),
+    "isakmp": ("isakmp",),
+    "auth-text": ("authentication",),
+    "standby-auth": ("authentication",),
+    "auth-mode-simple": ("authentication-mode",),
+    "psk-address": ("pre-shared-key",),
+    "tunnel-key": ("tunnel",),
+    "ssid-key": ("ssid",),
+    "ssh-public-key": ("ssh-", "ecdsa-sha2"),
+    "crypto-key-import": ("crypto",),
+    "engine-id": ("engine",),
+}
+
+
+def _candidates(body: str) -> list[Rule]:
+    """The rules whose stems occur on ``body`` (all rules when a rule has no stems listed)."""
+    low = body.lower()
+    out = []
+    for r in RULES:
+        stems = _RULE_STEMS.get(r.name)
+        if stems is None or any(st in low for st in stems):
+            out.append(r)
+    return out
+
 
 _VALUE_GROUPS = {
     r.name: [n for n in r.pattern.groupindex if re.fullmatch(r"v\d*", n)] for r in RULES
@@ -331,7 +408,7 @@ def _redact_line(line: Line, vendor: str | None) -> str:
     body = line.body
     if _TRIGGER.search(body) is None:
         return body
-    for r in RULES:
+    for r in _candidates(body):
         if r.applies(line, vendor):
             body = _apply_rule(r, body)
     return body
@@ -442,8 +519,8 @@ def _map_span(pieces: list[_Piece], start: int, end: int) -> list[tuple[int, int
 def _redact_group(group: list[Line], vendor: str | None) -> str:
     joined, pieces = _join(group)
     spans: list[tuple[int, int]] = []
-    for r in RULES:
-        if _TRIGGER.search(joined.body) and r.applies(joined, vendor):
+    for r in _candidates(joined.body):
+        if r.applies(joined, vendor):
             spans.extend((s, e) for s, e, _ in _rule_spans(r, joined.body))
     merged: list[list[int]] = []
     for s, e in sorted(spans):
@@ -520,7 +597,9 @@ def redact_secrets(text: str, vendor: str | None = None) -> str:
 
 def iter_secret_spans(line: Line, vendor: str | None = None) -> Iterator[SecretSpan]:
     """Yield unredacted secret values on ``line`` (placeholders are skipped)."""
-    for r in RULES:
+    if _TRIGGER.search(line.body) is None:
+        return
+    for r in _candidates(line.body):
         if r.applies(line, vendor):
             for start, end, value in _rule_spans(r, line.body):
                 yield SecretSpan(r.name, line.start + start, line.start + end, value)
@@ -538,7 +617,7 @@ def iter_text_secret_spans(text: str, vendor: str | None = None) -> Iterator[Sec
             yield from iter_secret_spans(group[0], vendor)
             continue
         joined, pieces = _join(group)
-        for r in RULES:
+        for r in _candidates(joined.body):
             if r.applies(joined, vendor):
                 for s, e, value in _rule_spans(r, joined.body):
                     ps, pe = _map_span(pieces, s, e)[0]

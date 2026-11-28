@@ -107,7 +107,9 @@ def iter_table_names(lines: Iterable[Line]) -> list[NameSpan]:
         if not body.strip():
             table = None
             continue
-        hit = next((t for t in TABLES if t.header.match(body)), None)
+        hit = None
+        if body.lstrip()[:1].isalpha() or body.lstrip()[:1] == "#":
+            hit = next((t for t in TABLES if t.header.match(body)), None)
         if hit is not None:
             table, header = hit, body
             continue
