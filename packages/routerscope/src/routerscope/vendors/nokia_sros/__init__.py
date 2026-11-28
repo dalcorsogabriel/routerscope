@@ -6,16 +6,18 @@ from collections.abc import Sequence
 
 from routerscope.model import ParsedConfig, ParseResult, Snapshot
 from routerscope.vendors._cmd import dispatch, readonly
+from routerscope.vendors._detect import NOKIA
 from routerscope.vendors.base import BaseVendorPlugin
 from routerscope.vendors.nokia_sros.commands import SPECS
 from routerscope.vendors.nokia_sros.config import parse_sros
 
 
 class Plugin(BaseVendorPlugin):
-    """Detects Nokia SR OS text through netprompt, parses configs and state commands."""
+    """Nokia SR OS plugin (detects prompts, banners, config syntax)."""
 
     id = "nokia_sros"
     name = "Nokia SR OS"
+    config_markers = NOKIA
 
     def parse_config(self, text: str, snapshot: Snapshot) -> ParsedConfig:
         return parse_sros(text, snapshot, self.id)

@@ -6,16 +6,18 @@ from collections.abc import Sequence
 
 from routerscope.model import ParsedConfig, ParseResult, Snapshot
 from routerscope.vendors._cmd import dispatch, readonly
+from routerscope.vendors._detect import ROS
 from routerscope.vendors.base import BaseVendorPlugin
 from routerscope.vendors.mikrotik_ros7.commands import SPECS, normalize
 from routerscope.vendors.mikrotik_ros7.config import parse_routeros_config
 
 
 class Plugin(BaseVendorPlugin):
-    """Detects MikroTik RouterOS text through netprompt, parses configs and state commands."""
+    """MikroTik RouterOS plugin (detects prompts, banners, config syntax)."""
 
     id = "mikrotik_ros7"
     name = "MikroTik RouterOS 7"
+    config_markers = ROS
 
     def parse_config(self, text: str, snapshot: Snapshot) -> ParsedConfig:
         return parse_routeros_config(text, snapshot, self.id)
