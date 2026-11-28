@@ -1,6 +1,6 @@
 # Storage
 
-> Status: implemented in `routerscope.storage` (schema version 1).
+> Status: implemented in `routerscope.storage` (schema version 2).
 
 One SQLite file (stdlib `sqlite3`, WAL, foreign keys on, explicit transactions). FTS5 with the `trigram` tokenizer is required and checked when the database is opened.
 
@@ -55,10 +55,12 @@ Line numbers are 1-based and follow `routerscope.model.split_lines` (LF, CR and 
 
 `Store.open`, `close` / context manager, `add_snapshot` (dedupe, returns `Snapshot`), `add_parsed`, `get_parsed_config`, `get_parse_result`, `get_snapshot`, `observations`, `get_content`, `get_lines`, `history`, `snapshot_at` (time travel), `devices`, and query helpers returning `Hit`: `search_text`, `find_prefix(relation="inside"|"covering"|"overlaps"|"exact")`, `find_mac`, `find_asn`, `find_community`, `find_interface`. All SQL is parameterized.
 
-`Hit(snapshot_id, line_no, text, hostname, captured_at, kind, command, matched)` carries the newest observation of its content that satisfies the filters. Every search method accepts keyword filters:
+`Hit(snapshot_id, line_no, text, hostname, captured_at, kind, command, matched, vendor)` carries the newest observation of its content that satisfies the filters. Every search method accepts keyword filters:
 
 - `hostname=`: only contents with an observation for that host (trimmed, case-insensitive);
 - `kind=`: only contents with an observation of that kind;
 - `latest_only=True`: only contents that are the newest observation of their `(hostname, kind, command)`, so superseded configs disappear. Observations without a hostname cannot be grouped and are never treated as superseded.
 
 `find_*` results are ordered by most recent observation, then line number; `search_text` by FTS rank. The filters use the `(content_id, captured_at)` and `(hostname, kind, command, captured_at)` indexes.
+
+`search_lines(...)` is the engine of the [search service](search.md): text terms, typed conditions (prefixes with `inside`/`covering`/`overlaps`/`exact`, MACs, ASNs, communities, interfaces) and the observation filters `hostname` (glob), `vendor`, `kind`, `command` (prefix), `since` and `until` all apply to the **same line**; with `latest_only` and `until` the newest observation is the newest one at or before `until`. Schema version 2 adds `ix_observations_time (captured_at, id)` and turns the value indexes of `macs`, `asns`, `communities` and `interfaces` into `(value, content_id, line_no)` so a value can be looked up within a few contents.

@@ -1023,11 +1023,18 @@ class Store:
             if plan == "broad":
                 return self._search_broad(cond, flt, limit, offset)
             source, where = cond.driver(broad=False)
+            # The newest qualifying observation is looked up once per distinct content, not
+            # once per matching line.
             sql = (
-                f"SELECT {cond.distinct(broad=False)}l.content_id, l.line_no, NULL, {_HIT_COLUMNS}"
-                f" FROM {source} JOIN observations o ON o.id = {flt.pick('l.content_id')}"
-                f" WHERE {' AND '.join(where)}"
-                " ORDER BY o.captured_at DESC, o.id DESC, l.line_no LIMIT :limit OFFSET :offset"
+                f"WITH h AS MATERIALIZED (SELECT {cond.distinct(broad=False)}"
+                f"l.content_id AS cid, l.line_no AS ln, l.text AS txt FROM {source}"
+                f" WHERE {' AND '.join(where)}),"
+                f" p AS MATERIALIZED (SELECT cid, {flt.pick('cid')} AS oid"
+                " FROM (SELECT DISTINCT cid FROM h))"
+                " SELECT h.cid, h.ln, NULL, h.txt, o.hostname, o.captured_at, o.kind,"
+                " o.command, o.vendor FROM h JOIN p ON p.cid = h.cid"
+                " JOIN observations o ON o.id = p.oid"
+                " ORDER BY o.captured_at DESC, o.id DESC, h.ln LIMIT :limit OFFSET :offset"
             )
             params = {**cond.params, **flt.params, "limit": limit, "offset": offset}
             return self._to_hits(self._conn.execute(sql, params).fetchall())
@@ -1082,7 +1089,7 @@ class Store:
         return hits[offset : offset + limit]
 
 
-_SELECTIVE_MAX = 500
+_SELECTIVE_MAX = 2000
 """A search whose most selective index has at most this many rows is sorted as a whole."""
 _MAX_BATCH = 256
 
@@ -1212,7 +1219,8 @@ class _LineConditions:
         would scan half of the table. (``(start, end) IN (VALUES ...)`` uses the index fully; the
         same as an ``OR`` of equalities does not.)
         """
-        inside = '"version" = :version AND "start" >= :start AND "end" <= :end'
+        # The upper bound on start keeps the index range tight.
+        inside = '"version" = :version AND "start" >= :start AND "start" <= :end AND "end" <= :end'
         pairs = ", ".join(
             f"(:sup_s{k}, :sup_e{k})" for k, _ in enumerate(cls._supernets(relation, net))
         )
