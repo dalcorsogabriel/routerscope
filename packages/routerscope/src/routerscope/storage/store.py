@@ -243,6 +243,11 @@ def auto_fts_query(text: str) -> str:
     return " ".join(quote_fts_literal(word) for word in text.split())
 
 
+def _contains(line: str | None, term: str | None) -> int:
+    """SQL function ``rs_contains(line, term)``: case-insensitive substring (Unicode folding)."""
+    return int(line is not None and term is not None and term.casefold() in line.casefold())
+
+
 def _like_pattern(text: str) -> str:
     escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
@@ -313,13 +318,13 @@ class _Filter:
                 f" AND n.command = o2.command{as_of} AND (n.captured_at > o2.captured_at"
                 " OR (n.captured_at = o2.captured_at AND n.id > o2.id))))"
             )
-        self._sql = sql
+        self.sql = sql
 
     def pick(self, content_id: str) -> str:
         """SQL expression: id of the newest qualifying observation of ``content_id``."""
         return (
             "(SELECT o2.id FROM observations o2 WHERE o2.content_id = "
-            f"{content_id}{self._sql} ORDER BY o2.captured_at DESC, o2.id DESC LIMIT 1)"
+            f"{content_id}{self.sql} ORDER BY o2.captured_at DESC, o2.id DESC LIMIT 1)"
         )
 
 
@@ -332,6 +337,7 @@ class Store:
     def __init__(self, conn: sqlite3.Connection, redactor: Redactor) -> None:
         self._conn = conn
         self._redactor = redactor
+        conn.create_function("rs_contains", 2, _contains, deterministic=True)
         self._lock = threading.RLock()
 
     # ------------------------------------------------------------------ lifecycle
@@ -987,10 +993,15 @@ class Store:
         ``kind``, ``command`` (case-insensitive prefix), ``since``/``until`` (inclusive, on
         ``captured_at``) and ``latest_only`` (newest observation per ``(hostname, kind,
         command)``; with ``until`` the newest one at or before it). Text terms of 3+ characters
-        use the FTS index, shorter ones a ``LIKE`` filter. Results are newest observation
-        first, then line number, without duplicates; when the only positive condition is a
-        term shorter than 3 characters the scan is bounded rather than indexed and runs newest
-        *ingested* first instead. Each hit reports the newest qualifying observation.
+        use the FTS index, shorter ones a ``LIKE`` filter (a scan). Results are newest
+        observation first, then line number, without duplicates; each hit reports the newest
+        qualifying observation of its content.
+
+        Two plans give the same answer. A selective query (its most selective index has at most
+        ``_SELECTIVE_MAX`` rows) is answered from that index and sorted. A broad one walks the
+        qualifying observations newest first and looks for matching lines content by content,
+        stopping as soon as ``offset + limit`` hits are known, so a common term costs a few
+        contents and not every match.
         """
         self._check_limit(limit)
         if offset < 0:
@@ -1004,9 +1015,97 @@ class Store:
             since=since,
             until=until,
         )
-        params: dict[str, object] = {**flt.params, "limit": limit, "offset": offset}
-        # (priority, table, where) for typed conditions; lowest priority number drives the query.
-        typed: list[tuple[int, str, str]] = []
+        cond = _LineConditions(text, exclude, prefixes, macs, asns, communities, interfaces, vendor)
+        try:
+            plan = cond.choose_plan(self._conn)
+            if plan == "empty":
+                return []
+            if plan == "broad":
+                return self._search_broad(cond, flt, limit, offset)
+            source, where = cond.driver(broad=False)
+            sql = (
+                f"SELECT {cond.distinct(broad=False)}l.content_id, l.line_no, NULL, {_HIT_COLUMNS}"
+                f" FROM {source} JOIN observations o ON o.id = {flt.pick('l.content_id')}"
+                f" WHERE {' AND '.join(where)}"
+                " ORDER BY o.captured_at DESC, o.id DESC, l.line_no LIMIT :limit OFFSET :offset"
+            )
+            params = {**cond.params, **flt.params, "limit": limit, "offset": offset}
+            return self._to_hits(self._conn.execute(sql, params).fetchall())
+        except sqlite3.OperationalError as exc:
+            message = str(exc).lower()
+            if any(marker in message for marker in _FTS_ERRORS):
+                raise QuerySyntaxError(f"invalid search query: {exc}") from exc
+            raise
+
+    def _search_broad(
+        self, cond: _LineConditions, flt: _Filter, limit: int, offset: int
+    ) -> list[Hit]:
+        """Broad plan of :meth:`search_lines`: newest qualifying observation first, batched."""
+        stream = self._conn.execute(
+            "SELECT o2.id, o2.content_id, o2.hostname, o2.captured_at, o2.kind, o2.command,"
+            f" o2.vendor FROM observations o2 WHERE 1 = 1{flt.sql}"
+            " ORDER BY o2.captured_at DESC, o2.id DESC",
+            flt.params,
+        )
+        need = offset + limit + 1
+        seen: set[str] = set()
+        hits: list[Hit] = []
+        batch_size = 4
+        while len(hits) < need:
+            rows = stream.fetchmany(batch_size)
+            if not rows:
+                break
+            fresh = []
+            for row in rows:
+                if row[1] not in seen:  # the first (newest) observation represents a content
+                    seen.add(row[1])
+                    fresh.append(row)
+            if not fresh:
+                continue
+            source, where = cond.driver(broad=True)
+            marks = ", ".join(f":c{i}" for i in range(len(fresh)))
+            sql = (
+                f"SELECT {cond.distinct(broad=True)}l.content_id, l.line_no, l.text FROM {source}"
+                f" WHERE {' AND '.join(where)} AND {cond.content_column} IN ({marks})"
+                " ORDER BY l.line_no"
+            )
+            params = {**cond.params, **{f"c{i}": row[1] for i, row in enumerate(fresh)}}
+            by_content: dict[str, list[tuple[int, str]]] = {}
+            for content_id, line_no, line in self._conn.execute(sql, params):
+                by_content.setdefault(content_id, []).append((line_no, line))
+            for row in fresh:
+                for line_no, line in by_content.get(row[1], ()):
+                    hits.append(
+                        self._to_hits([(row[1], line_no, None, line, *row[2:6], row[6])])[0]
+                    )
+            batch_size = min(batch_size * 2, _MAX_BATCH)
+        return hits[offset : offset + limit]
+
+
+_SELECTIVE_MAX = 500
+"""A search whose most selective index has at most this many rows is sorted as a whole."""
+_MAX_BATCH = 256
+
+
+class _LineConditions:
+    """The line-level conditions of :meth:`Store.search_lines` as SQL fragments."""
+
+    def __init__(
+        self,
+        text: Sequence[str],
+        exclude: Sequence[str],
+        prefixes: Sequence[tuple[str | Network, PrefixRelation]],
+        macs: Sequence[str],
+        asns: Sequence[int | str],
+        communities: Sequence[str],
+        interfaces: Sequence[str],
+        vendor: str | None,
+    ) -> None:
+        self.params: dict[str, object] = {}
+        params = self.params
+        # (priority, table, where); the lowest priority number drives the query.
+        self.typed: list[tuple[int, str, str]] = []
+        typed = self.typed
         for i, raw_mac in enumerate(macs):
             norm = normalize_mac(raw_mac)
             if norm is None:
@@ -1023,14 +1122,19 @@ class Store:
             version, start, end = bounds(net)
             if relation == "exact":
                 frag = '"version" = :version AND "start" = :start AND "end" = :end'
+            elif relation in ("inside", "covering", "overlaps"):
+                frag = self._ip_fragment(relation, net)
             else:
-                fragments = sql_fragments("")
-                if relation not in fragments:
-                    raise InvalidInputError(f"unknown relation: {relation!r}")
-                frag = fragments[relation]
+                raise InvalidInputError(f"unknown relation: {relation!r}")
             for name in ("version", "start", "end"):
                 frag = frag.replace(f":{name}", f":ip{i}{name}")
             params.update({f"ip{i}version": version, f"ip{i}start": start, f"ip{i}end": end})
+            for k, (_, sup_start, sup_end) in enumerate(self._supernets(relation, net)):
+                params[f"ip{i}s{k}"] = sup_start
+                params[f"ip{i}e{k}"] = sup_end
+                frag = frag.replace(f":sup_s{k}", f":ip{i}s{k}").replace(
+                    f":sup_e{k}", f":ip{i}e{k}"
+                )
             typed.append((2, "ip_addrs", frag))
         for i, name in enumerate(interfaces):
             clean_name = _clean(name).strip()
@@ -1052,64 +1156,142 @@ class Store:
             typed.append((4, "asns", f"asn = :asn{i}"))
 
         fts_terms: list[str] = []
-        like_terms: list[str] = []
+        self.like_where: list[str] = []
+        like_index = 0
         for term in text:
             clean_term = _clean(term).strip()
             if not clean_term:
                 raise InvalidInputError("empty search term")
-            (fts_terms if len(clean_term) >= _MIN_FTS_CHARS else like_terms).append(clean_term)
-        if not (typed or fts_terms or like_terms):
+            if len(clean_term) >= _MIN_FTS_CHARS:
+                fts_terms.append(clean_term)
+            else:
+                params[f"lk{like_index}"] = _like_pattern(clean_term)
+                self.like_where.append(f"l.text LIKE :lk{like_index} ESCAPE '\\'")
+                like_index += 1
+        if not (typed or fts_terms or self.like_where):
             raise InvalidInputError("a search needs at least one positive term or typed filter")
-
-        where: list[str] = []
-        driver = min(typed, key=lambda t: t[0]) if typed else None
-        distinct = ""
-        order = "o.captured_at DESC, o.id DESC, l.line_no"
-        rest: list[tuple[int, str, str]] = []
+        self.fts = bool(fts_terms)
+        self.fts_count = len(fts_terms)
         if fts_terms:
             params["fts"] = " AND ".join(quote_fts_literal(t) for t in fts_terms)
-        if driver is not None:
-            distinct = "DISTINCT "
-            source = (
-                f"{driver[1]} x JOIN lines l ON l.content_id = x.content_id"
-                " AND l.line_no = x.line_no"
-            )
-            where.append(f"({driver[2]})")
-            rest = [t for t in typed if t is not driver]
-            if fts_terms:
-                where.append(
-                    "EXISTS (SELECT 1 FROM lines_fts WHERE rowid = l.id AND lines_fts MATCH :fts)"
-                )
-        elif fts_terms:
-            source = "lines_fts f JOIN lines l ON l.id = f.rowid"
-            where.append("lines_fts MATCH :fts")
-        else:
-            source = "lines l"
-            order = "l.id DESC"
-        for _, table, cond in rest:
-            where.append(
-                f"EXISTS (SELECT 1 FROM {table} WHERE content_id = l.content_id"
-                f" AND line_no = l.line_no AND {cond})"
-            )
-        for i, term in enumerate(like_terms):
-            params[f"lk{i}"] = _like_pattern(term)
-            where.append(f"l.text LIKE :lk{i} ESCAPE '\\'")
+            params.update({f"ft{i}": t for i, t in enumerate(fts_terms)})
         for i, term in enumerate(exclude):
             clean_term = _clean(term).strip()
             if not clean_term:
                 raise InvalidInputError("empty search term")
             params[f"ex{i}"] = _like_pattern(clean_term)
-            where.append(f"l.text NOT LIKE :ex{i} ESCAPE '\\'")
-        sql = (
-            f"SELECT {distinct}l.content_id, l.line_no, NULL, {_HIT_COLUMNS}, o.id, l.id"
-            f" FROM {source} JOIN observations o ON o.id = {flt.pick('l.content_id')}"
-            f" WHERE {' AND '.join(where)} ORDER BY {order} LIMIT :limit OFFSET :offset"
+            self.like_where.append(f"l.text NOT LIKE :ex{i} ESCAPE '\\'")
+        # Which index starts each plan (see choose_drivers): the most selective typed table
+        # for the broad plan; any of them or the FTS index for the selective one.
+        first = min(typed, key=lambda t: t[0]) if typed else None
+        self.typed_driver = {False: first, True: first}
+        self.fts_driver = first is None and self.fts
+
+    def distinct(self, *, broad: bool) -> str:
+        return "DISTINCT " if self.typed_driver[broad] is not None else ""
+
+    @property
+    def content_column(self) -> str:
+        """Column that names the content in the broad plan's FROM clause."""
+        return "x.content_id" if self.typed_driver[True] is not None else "l.content_id"
+
+    @staticmethod
+    def _supernets(relation: str, net: Network) -> list[tuple[int, bytes, bytes]]:
+        """Bounds of every network that could contain ``net`` (for covering and overlaps)."""
+        if relation == "inside":
+            return []
+        last = net.prefixlen if relation == "covering" else net.prefixlen - 1
+        return [bounds(net.supernet(new_prefix=n)) for n in range(last + 1)]
+
+    @classmethod
+    def _ip_fragment(cls, relation: str, net: Network) -> str:
+        """SQL for rows related to ``net``.
+
+        Containing networks are found with one exact lookup per possible prefix length (at most
+        33 or 129) on the ``(version, start, end)`` index; a ``start <= x AND end >= y`` range
+        would scan half of the table. (``(start, end) IN (VALUES ...)`` uses the index fully; the
+        same as an ``OR`` of equalities does not.)
+        """
+        inside = '"version" = :version AND "start" >= :start AND "end" <= :end'
+        pairs = ", ".join(
+            f"(:sup_s{k}, :sup_e{k})" for k, _ in enumerate(cls._supernets(relation, net))
         )
-        try:
-            rows = self._conn.execute(sql, params).fetchall()
-        except sqlite3.OperationalError as exc:
-            message = str(exc).lower()
-            if any(marker in message for marker in _FTS_ERRORS):
-                raise QuerySyntaxError(f"invalid search query: {exc}") from exc
-            raise
-        return self._to_hits(rows)
+        covering = f'"version" = :version AND ("start", "end") IN (VALUES {pairs})' if pairs else ""
+        if relation == "inside":
+            return inside
+        if relation == "covering":
+            return covering
+        return f"({inside}) OR ({covering})" if pairs else inside
+
+    def choose_plan(self, conn: sqlite3.Connection) -> Literal["empty", "selective", "broad"]:
+        """Pick the plan and the index that starts it.
+
+        Every positive indexed condition is counted (stopping just above ``_SELECTIVE_MAX``
+        rows). A condition without a single row means no results. If the smallest count is
+        small the query is *selective* and starts from that index; otherwise it is *broad*
+        and starts from the smallest typed table, if there is one. Text shorter than 3
+        characters alone has no index, so it is broad.
+        """
+        cap = {"cap": _SELECTIVE_MAX + 1}
+        candidates: list[tuple[int, int, tuple[int, str, str] | None]] = []
+        for entry in self.typed:
+            sql = f"SELECT COUNT(*) FROM (SELECT 1 FROM {entry[1]} WHERE {entry[2]} LIMIT :cap)"
+            count = conn.execute(sql, {**self.params, **cap}).fetchone()[0]
+            if count == 0:
+                return "empty"
+            candidates.append((count, entry[0], entry))
+        if self.fts:
+            sql = (
+                "SELECT COUNT(*) FROM (SELECT 1 FROM lines_fts WHERE lines_fts MATCH :fts"
+                " LIMIT :cap)"
+            )
+            count = conn.execute(sql, {**self.params, **cap}).fetchone()[0]
+            if count == 0:
+                return "empty"
+            candidates.append((count, 99, None))
+        if not candidates:
+            return "broad"
+        best = min(candidates, key=lambda c: c[:2])
+        self.typed_driver[False] = best[2]
+        self.fts_driver = best[2] is None
+        typed_only = [c for c in candidates if c[2] is not None]
+        self.typed_driver[True] = min(typed_only, key=lambda c: c[:2])[2] if typed_only else None
+        return "selective" if best[0] <= _SELECTIVE_MAX else "broad"
+
+    def driver(self, *, broad: bool) -> tuple[str, list[str]]:
+        """``(FROM clause, WHERE terms)``; the table alias of the line is ``l``.
+
+        The selective plan starts from the most selective index (a typed table or the FTS
+        index, else ``lines``). The broad plan restricts to a few contents, so it must not start
+        from an index that returns every match: the text conditions become per-line checks.
+        """
+        where: list[str] = []
+        # No per-line FTS probe: FTS5 re-runs the whole MATCH for it. Checking the few lines
+        # of the chosen contents directly is much cheaper and gives the same answer.
+        text_check = " AND ".join(f"rs_contains(l.text, :ft{i})" for i in range(self.fts_count))
+        driver = self.typed_driver[broad]
+        if driver is not None:
+            _, table, cond = driver
+            # The broad plan looks at a few contents: reach the rows through the content index
+            # (the range index on addresses would scan every row in the prefix instead).
+            indexed = " INDEXED BY ix_ip_content" if broad and table == "ip_addrs" else ""
+            source = (
+                f"{table} x{indexed} JOIN lines l"
+                " ON l.content_id = x.content_id AND l.line_no = x.line_no"
+            )
+            where.append(f"({cond})")
+        elif self.fts_driver and not broad:
+            source = "lines_fts f JOIN lines l ON l.id = f.rowid"
+            where.append("lines_fts MATCH :fts")
+        else:
+            source = "lines l"
+        if self.fts and not (self.fts_driver and not broad):
+            where.append(text_check)
+        for entry in self.typed:
+            if entry is not driver:
+                _, table, cond = entry
+                where.append(
+                    f"EXISTS (SELECT 1 FROM {table} WHERE content_id = l.content_id"
+                    f" AND line_no = l.line_no AND {cond})"
+                )
+        return source, where + self.like_where

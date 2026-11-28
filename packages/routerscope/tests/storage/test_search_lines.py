@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -20,8 +21,11 @@ router bgp 64496
 CFG_V2 = CFG_V1.replace("198.51.100.1", "198.51.100.9")
 
 
-@pytest.fixture
-def db() -> Store:
+@pytest.fixture(params=["selective", "broad"])
+def db(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Store:
+    """Each test runs with both plans (``_PROBE_CAP = 0`` forces the broad one)."""
+    if request.param == "broad":
+        monkeypatch.setattr("routerscope.storage.store._SELECTIVE_MAX", 0)
     s = Store.open(":memory:", redactor=lambda text, vendor: text)
     s.add_snapshot(
         CFG_V1, source=SRC, kind="config", captured_at=T0, hostname="PE1", vendor="cisco_ios"
@@ -136,3 +140,52 @@ def test_duplicates_collapsed_when_several_rows_match_a_line(db: Store) -> None:
 def test_invalid_input(db: Store, kwargs: dict[str, object]) -> None:
     with pytest.raises(InvalidInputError):
         db.search_lines(**kwargs)  # type: ignore[arg-type]
+
+
+def test_same_content_seen_on_many_hosts_is_reported_once_per_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("routerscope.storage.store._SELECTIVE_MAX", 0)
+    with Store.open(":memory:", redactor=lambda text, vendor: text) as s:
+        for n in range(20):
+            s.add_snapshot(
+                "ntp server 192.0.2.123\n",
+                source=SRC,
+                kind="config",
+                captured_at=T0 + timedelta(minutes=n),
+                hostname=f"R{n}",
+            )
+        hits = s.search_lines(text=["ntp server"], latest_only=True)
+        assert len(hits) == 1
+        assert hits[0].hostname == "R19"  # the newest observation represents the content
+
+
+def test_database_errors_are_mapped_or_propagated(
+    db: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from routerscope.storage import QuerySyntaxError
+    from routerscope.storage.store import _LineConditions
+
+    def make(message: str) -> sqlite3.OperationalError:
+        err = sqlite3.OperationalError(message)
+        err.sqlite_errorcode = sqlite3.SQLITE_ERROR
+        return err
+
+    def fts_error(self: object, conn: object) -> str:
+        raise make("fts5: syntax error near x")
+
+    monkeypatch.setattr(_LineConditions, "choose_plan", fts_error)
+    with pytest.raises(QuerySyntaxError):
+        db.search_lines(text=["neighbor"])
+
+    def other_error(self: object, conn: object) -> str:
+        raise make("some other failure")
+
+    monkeypatch.setattr(_LineConditions, "choose_plan", other_error)
+    with pytest.raises(sqlite3.OperationalError):
+        db.search_lines(text=["neighbor"])
+
+
+def test_unmatched_conditions_short_circuit(db: Store) -> None:
+    assert db.search_lines(text=["no-such-text-anywhere"], asns=[64496]) == []
+    assert db.search_lines(asns=[64999], text=["neighbor"]) == []

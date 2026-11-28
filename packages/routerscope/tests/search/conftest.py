@@ -67,8 +67,11 @@ Neighbor        V    AS MsgRcvd MsgSent   Up/Down  State/PfxRcd
 BGP_SUMMARY_PE1_LATER = BGP_SUMMARY_PE1.replace("01:02:03", "05:06:07")
 
 
-@pytest.fixture
-def store() -> Iterator[Store]:
+@pytest.fixture(params=["selective", "broad"])
+def store(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[Store]:
+    """The same dataset searched with each plan (``_PROBE_CAP = 0`` forces the broad one)."""
+    if request.param == "broad":
+        monkeypatch.setattr("routerscope.storage.store._SELECTIVE_MAX", 0)
     with Store.open(":memory:", redactor=lambda text, vendor: text) as s:
 
         def add(
