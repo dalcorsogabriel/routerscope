@@ -24,8 +24,8 @@ PLACEHOLDER = "<redacted>"
 _EOL = re.compile(r"\r\n|\n|\r")
 
 # value: a quoted string, or a token that stops before a Junos-style ";" terminator
-# (a bare ":" or "=" is a separator, never a value)
-_VP = r'"(?:[^"\\]|\\.)*"|(?![:=](?:\s|$))\S+?(?=;(?:\s|$)|\s|$)'
+# (a bare ":" or "=", or only closing punctuation, is never a value)
+_VP = r'"(?:[^"\\]|\\.)*"|(?![:=](?:\s|$))(?!["\x27,;)\]}]+(?:\s|$))\S+?(?=;(?:\s|$)|\s|$)'
 _V = rf"(?P<v>{_VP})"
 # type/algorithm/keyword tokens that may sit between a keyword and its value
 _TYPES = (
