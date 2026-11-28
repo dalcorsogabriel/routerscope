@@ -58,9 +58,19 @@ def _asn_value(text: str) -> int | None:
     return value if 1 <= value <= 4294967295 else None
 
 
+# "AS path: 64497 64511 I" (Junos), "AS-path 64497 64511" ...: every ASN of the path
+_AS_PATH = re.compile(r"\bas[- ]path\s*:?\s+((?:\{?\d{1,10}(?:\.\d{1,5})?[,}]?\s*)+)", _I)
+_AS_PATH_ITEM = re.compile(r"\d{1,10}(?:\.\d{1,5})?")
+
+
 def extract_asns(line: str) -> list[tuple[int, str]]:
     """Return ``(asn, context)`` pairs found on one line, without duplicates."""
     found: list[tuple[int, str]] = []
+    for m in _AS_PATH.finditer(line):
+        for item in _AS_PATH_ITEM.findall(m[1]):
+            value = _asn_value(item)
+            if value is not None and (value, "as-path") not in found:
+                found.append((value, "as-path"))
     for pattern in _ASN_PATTERNS:
         for m in pattern.finditer(line):
             value = _asn_value(m[2])

@@ -302,6 +302,23 @@ def _strings(value: object) -> Iterator[str]:
             yield from _strings(item)
 
 
+def _peer_asns(value: object) -> Iterator[tuple[int, int, str]]:
+    """``(line_no, asn, context)`` for every parsed BGP peer's remote and local AS."""
+    if isinstance(value, dict):
+        ref = value.get("ref")
+        if value.get("kind") == "bgp_peer" and isinstance(ref, dict):
+            line = ref.get("line_start")
+            for field_name, ctx in (("remote_as", "remote-as"), ("local_as", "local-as")):
+                asn = value.get(field_name)
+                if isinstance(line, int) and isinstance(asn, int) and line >= 1:
+                    yield line, asn, ctx
+        for item in value.values():
+            yield from _peer_asns(item)
+    elif isinstance(value, list | tuple):
+        for item in value:
+            yield from _peer_asns(item)
+
+
 def _like_pattern(text: str) -> str:
     escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
@@ -628,6 +645,19 @@ class Store:
                 " ON CONFLICT (content_id, plugin, kind, command)"
                 " DO UPDATE SET data = excluded.data",
                 (parsed.snapshot_id, plugin, kind, command, data),
+            )
+            sid = parsed.snapshot_id
+            # Parsers know which table column is the AS (``show bgp summary``...), which the
+            # line-by-line extractor cannot tell, so index the peers' ASNs at their lines too.
+            conn.executemany(
+                "INSERT INTO asns (content_id, line_no, asn, context) SELECT ?, ?, ?, ?"
+                " WHERE NOT EXISTS (SELECT 1 FROM asns WHERE content_id = ? AND line_no = ?"
+                " AND asn = ?) AND EXISTS (SELECT 1 FROM lines WHERE content_id = ?"
+                " AND line_no = ?)",
+                (
+                    (sid, line, asn, ctx, sid, line, asn, sid, line)
+                    for line, asn, ctx in _peer_asns(parsed.model_dump(mode="json"))
+                ),
             )
 
     # ------------------------------------------------------------------ reading
