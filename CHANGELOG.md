@@ -20,6 +20,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Fixture sanitizer (`tools/sanitize_fixture.py`, `routerscope.sanitize`): secrets, public addresses and ASNs, hostnames, domains, serials, descriptions and user names replaced deterministically; an independent second-opinion scanner; `--check` runs in CI (#39).
 - Command line `routerscope` (Typer, `python -m routerscope`): `import`, `watch`, `search`, `locate`, `show`, `diff`, `changes`, `devices`, `history`, `version`, with `--json` everywhere, a per-user database and always-on secret redaction; `Store.find_snapshot_ids` for short snapshot ids (#37).
 - ADR 0004: the web UI is server-rendered with FastAPI, Jinja2 and vendored HTMX (no Node.js toolchain).
+- Local web UI (`routerscope ui`): search as you type, snapshot view with line anchors and device history, semantic and config diff, device list, read-only JSON API; loopback only, Host check, strict CSP, vendored htmx 2.0.11 (#38).
+- `asn:` also finds peers in BGP summary tables and AS paths: ASNs of parsed BGP peers are indexed at their lines, and `AS path:` lists are extracted.
 
 ### Fixed
+- Plain configuration files of Cisco IOS/IOS-XE, IOS-XR, Huawei VRP, OcNOS and Junos are now recognised by their syntax, so they are parsed on import.
+- Nokia SR OS MD-CLI configs (braces and flat) are no longer skipped when importing a folder, and Nokia `system name` and indented VRP `sysname` set the device hostname.
 - Huawei VRP `display current-configuration` header lines no longer hide the `sysname`.
