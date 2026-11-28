@@ -8,13 +8,32 @@
 
 > ⚠️ **Proyecto experimental.** routerscope está en una fase temprana y experimental, en desarrollo activo. Los comandos, las APIs y el formato de la base de datos pueden cambiar sin aviso, y todavía no se validó a escala con equipos reales. No lo uses en producción.
 >
-> La aplicación todavía no es utilizable. Tres bibliotecas independientes ya se pueden probar desde el código fuente: [`netcmd-safety`](packages/netcmd-safety), [`netprompt`](packages/netprompt) y [`netaddr-search`](packages/netaddr-search). Sigue el repositorio o toma un [good first issue](https://github.com/dalcorsogabriel/routerscope/issues?q=is%3Aopen+label%3A%22good+first+issue%22).
+> La línea de comandos (importar, buscar, diff) ya se puede probar desde el código fuente, mira el [Inicio rápido](#inicio-rápido); la interfaz web todavía no está lista. Tres bibliotecas independientes ya se pueden probar desde el código fuente: [`netcmd-safety`](packages/netcmd-safety), [`netprompt`](packages/netprompt) y [`netaddr-search`](packages/netaddr-search). Sigue el repositorio o toma un [good first issue](https://github.com/dalcorsogabriel/routerscope/issues?q=is%3Aopen+label%3A%22good+first+issue%22).
 
 ## Por qué
 
 *Todo lo que tus routers te mostraron alguna vez, y todo lo que tienen configurado, buscable en milisegundos. Navega como en Winbox, en cualquier fabricante. Prueba un cambio antes de aplicarlo.*
 
 Los ingenieros de red pierden minutos cada día recorriendo el historial de la terminal, haciendo grep en backups de configuración y preguntándose "¿cómo estaba el `display bgp peer` antes de la ventana de anoche?". Las herramientas existentes cubren bien Cisco/Juniper/Arista y mal **Huawei VRP, MikroTik RouterOS y Nokia SR OS**. routerscope llena ese vacío.
+
+## Inicio rápido
+
+Todavía no está en PyPI: instala desde un clon de este repositorio (Python 3.12+).
+
+```sh
+git clone https://github.com/dalcorsogabriel/routerscope && cd routerscope
+uv tool install --with ./packages/netcmd-safety --with ./packages/netprompt   --with ./packages/netaddr-search ./packages/routerscope
+```
+
+O con pipx: `pipx install ./packages/routerscope --pip-args="./packages/netcmd-safety ./packages/netprompt ./packages/netaddr-search"`.
+
+```sh
+routerscope import sesion.log                  # SecureCRT, PuTTY, MobaXterm, logs simples, o una configuración
+routerscope search "neighbor ip:192.0.2.0/24"  # palabras y filtros tipados; --json para scripts
+routerscope diff --device PE1                  # versión anterior vs. última; código de salida 1 si hay cambios
+```
+
+También: `import` de carpetas, `-` (pegar texto) e historial de Oxidized/RANCID, `watch`, `locate`, `show`, `changes`, `devices`, `history`. Los secretos siempre se ocultan antes de guardar nada. Referencia completa (en inglés): [docs/cli.md](docs/cli.md).
 
 ## Qué hará
 
