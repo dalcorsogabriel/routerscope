@@ -90,9 +90,22 @@ def test_looks_like_config_and_hostnames() -> None:
     assert not looks_like_config("interface x\n")  # one line, no vendor recognises it
     assert looks_like_config("interface x\nCisco IOS Software, Version 17\n")
     assert config_hostname("sysname R2\n") == "R2"
+    assert config_hostname("#\n sysname VRP1\n#\n") == "VRP1"
     assert config_hostname("set system host-name PE1\n") == "PE1"
     assert config_hostname("system {\n    host-name PE9;\n}\n") == "PE9"
     assert config_hostname("/system identity\nset name=edge1\n") == "edge1"
+
+
+def test_nokia_configs_are_configs_with_hostnames() -> None:
+    mdcli = '# TiMOS-B-24.3.R1\nconfigure {\n    system {\n        name "SR2"\n    }\n}\n'
+    flat = '/configure system name "SR 3"\n/configure router "Base" autonomous-system 64496\n'
+    classic = '# TiMOS-B-24.3.R1\nconfigure\n    system\n        name "SR1"\n    exit\nexit all\n'
+    for text in (mdcli, flat, classic):
+        assert looks_like_config(text)
+    assert config_hostname(mdcli) == "SR2"
+    assert config_hostname(flat) is None  # the store only takes [A-Za-z0-9-_.:/@]
+    assert config_hostname(flat.replace("SR 3", "SR3")) == "SR3"
+    assert config_hostname(classic) == "SR1"
     assert config_hostname("nothing here") is None
 
 

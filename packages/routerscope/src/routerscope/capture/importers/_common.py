@@ -46,15 +46,20 @@ _CONFIG_LINE = re.compile(
     r"|ip(?:v6)?\s+route\s|vlan\s+\d+|bgp\s+\d+|ospf\s+\d+|set\s+(?:system|interfaces|protocols"
     r"|routing-options|policy-options|firewall)\b|/(?:interface|ip|ipv6|system|routing|snmp)\b"
     r"|(?:system|interfaces|protocols|routing-options|policy-options)\s*\{"
-    r"|#\s.*\bby RouterOS\b|!\s*$|return\s*$|configure\s*$|\s*exit all\s*$)",
+    r"|#\s.*\bby RouterOS\b|!\s*$|return\s*$|configure\s*$|\s*exit all\s*$"
+    r"|configure\s*\{|/configure\s+\S+|#\s*TiMOS-\S+)",
     re.MULTILINE,
 )
+_VALID_HOSTNAME = re.compile(r"[A-Za-z0-9_.:/@-]{1,255}")
 _HOSTNAME = (
     re.compile(r"^hostname\s+(\S+)", re.MULTILINE),
-    re.compile(r"^sysname\s+(\S+)", re.MULTILINE),
+    re.compile(r"^[ \t]*sysname\s+(\S+)", re.MULTILINE),  # VRP indents it by one space
     re.compile(r"^set system host-name\s+(\S+)", re.MULTILINE),
     re.compile(r"^\s*host-name\s+(\S+)", re.MULTILINE),
     re.compile(r"^/system identity\s*\n\s*set name=(\S+)", re.MULTILINE),
+    # Nokia SR OS: flat MD-CLI, then the system block of MD-CLI braces or classic CLI
+    re.compile(r'^/configure system name\s+("[^"\n]+"|\S+)', re.MULTILINE),
+    re.compile(r'^\s{0,8}system(?:\s*\{)?[ \t]*\n\s+name\s+("[^"\n]+"|\S+)', re.MULTILINE),
 )
 
 
@@ -79,5 +84,7 @@ def config_hostname(text: str) -> str | None:
     for pattern in _HOSTNAME:
         match = pattern.search(text)
         if match:
-            return match.group(1).strip("\";'") or None
+            name = match.group(1).strip("\";'")
+            # a name the store would reject (spaces...) must not make the whole item fail
+            return name if _VALID_HOSTNAME.fullmatch(name) else None
     return None

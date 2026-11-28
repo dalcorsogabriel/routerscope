@@ -32,6 +32,16 @@ from routerscope.storage.extract import (
         ("remote-as 4294967296", []),
         ("has=65536 ip 10 as 5", []),
         ("remote-as 64497.", []),
+        (
+            "    AS path: 64497 64511 I, validation-state: unverified",
+            [(64497, "as-path"), (64511, "as-path")],
+        ),
+        (
+            "AS-path 64497 {64510,64511}",
+            [(64497, "as-path"), (64510, "as-path"), (64511, "as-path")],
+        ),
+        ("ip as-path access-list 10 permit ^64497_", []),
+        ("route-policy x as-path-set NAME", []),
     ],
 )
 def test_asn(line: str, expected: list[tuple[int, str]]) -> None:

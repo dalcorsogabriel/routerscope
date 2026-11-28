@@ -26,7 +26,7 @@ lines = context(store, result.hits[0], before=3, after=3)
 | `covers:192.0.2.9` | lines naming a prefix that **contains** it (`192.0.2.0/24`, `0.0.0.0/0`, ...) |
 | `overlaps:192.0.2.0/24` | either of the above |
 | `mac:aabb.cc00.1122` | a MAC address in any notation (`aa:bb:..`, `aa-bb-..`, Cisco dotted, Huawei) |
-| `asn:64500` | an AS number in a BGP context (`asn:AS64500`; asdot `1.10` is converted) |
+| `asn:64500` | an AS number in a BGP context: `remote-as`, `router bgp`, `AS64500`, an `AS path:` list, or a peer row of a parsed BGP summary table (`asn:AS64500`; asdot `1.10` is converted) |
 | `community:64500:100` | a BGP community: standard `N:M`, large `N:M:K`, or a well-known name (`no-export`) |
 | `iface:Gi0/0/1` | an interface, short or long form (`GigabitEthernet0/0/1`, `ge-0/0/1`, `ether1`), normalized per vendor |
 | `device:PE1` | snapshots of that hostname (case-insensitive); `*` and `?` make it a glob (`PE*`, `R?`) |
