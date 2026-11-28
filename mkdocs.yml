@@ -29,6 +29,7 @@ nav:
   - Search: search.md
   - Command parsers: commands.md
   - Diff: diff.md
+  - Command line: cli.md
   - Web UI: ui.md
   - Importers:
       - importers.md

@@ -723,6 +723,21 @@ class Store:
         ).fetchall()
         return [self._to_snapshot(r) for r in rows]
 
+    @_serialized
+    def find_snapshot_ids(self, prefix: str, limit: int = 10) -> list[str]:
+        """Snapshot ids that start with ``prefix`` (lower-case hex, 1-64 characters), sorted.
+
+        Returns at most ``limit`` ids; a prefix that is not hex raises
+        :class:`InvalidInputError`.
+        """
+        if not re.fullmatch(r"[0-9a-f]{1,64}", prefix):
+            raise InvalidInputError("a snapshot id prefix is 1 to 64 lower-case hex digits")
+        rows = self._conn.execute(
+            "SELECT DISTINCT id FROM snapshots WHERE id LIKE ? ORDER BY id LIMIT ?",
+            (prefix + "%", limit),
+        ).fetchall()
+        return [str(r[0]) for r in rows]
+
     @staticmethod
     def _history_filter(
         hostname: str, kind: SnapshotKind | None, command: str | None

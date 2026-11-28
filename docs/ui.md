@@ -7,8 +7,9 @@ A small, read-only browser UI over your local database: search as you type, open
 ## Start it
 
 ```bash
-python -m routerscope.ui --db /path/to/routerscope.db            # opens http://127.0.0.1:8765/
-python -m routerscope.ui --db /path/to/routerscope.db --port 9000 --no-browser
+routerscope ui                              # opens http://127.0.0.1:8765/ on the default database
+routerscope --db /path/to/routerscope.db ui --port 9000 --no-browser
+python -m routerscope.ui --db /path/to/routerscope.db   # same, without the CLI
 ```
 
 or from Python:
@@ -19,7 +20,7 @@ from routerscope.ui import serve
 serve("/path/to/routerscope.db", host="127.0.0.1", port=8765, open_browser=True)
 ```
 
-The database must already exist (the UI never creates one). Stop the server with Ctrl+C. A `routerscope ui` CLI command is planned to wrap the same function.
+The database must already exist (the UI never creates one). Stop the server with Ctrl+C.
 
 ## Pages
 

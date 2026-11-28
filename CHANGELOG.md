@@ -18,6 +18,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - State command parsers for the seven vendors: BGP peer summary, interfaces, ARP, MAC table and version, with abbreviations; filtered outputs are never parsed as full tables. New model objects `ARPEntry` and `MACEntry` (#86–#93).
 - Semantic diff by natural key (volatile fields ignored), hierarchical config diff with parent blocks and per-vendor volatile header lines, and a history service (#35).
 - Fixture sanitizer (`tools/sanitize_fixture.py`, `routerscope.sanitize`): secrets, public addresses and ASNs, hostnames, domains, serials, descriptions and user names replaced deterministically; an independent second-opinion scanner; `--check` runs in CI (#39).
+- Command line `routerscope` (Typer, `python -m routerscope`): `import`, `watch`, `search`, `locate`, `show`, `diff`, `changes`, `devices`, `history`, `version`, with `--json` everywhere, a per-user database and always-on secret redaction; `Store.find_snapshot_ids` for short snapshot ids (#37).
 - ADR 0004: the web UI is server-rendered with FastAPI, Jinja2 and vendored HTMX (no Node.js toolchain).
 
 ### Fixed

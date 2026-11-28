@@ -8,13 +8,31 @@
 
 > ⚠️ **Projeto experimental.** O routerscope está em uma fase inicial e experimental, em desenvolvimento ativo. Comandos, APIs e o formato do banco de dados podem mudar sem aviso, e nada foi validado ainda em escala com equipamentos reais. Não use em produção.
 >
-> O aplicativo ainda não é utilizável. Três bibliotecas independentes já podem ser testadas a partir do código-fonte: [`netcmd-safety`](packages/netcmd-safety), [`netprompt`](packages/netprompt) e [`netaddr-search`](packages/netaddr-search). Acompanhe o repositório ou pegue uma [good first issue](https://github.com/dalcorsogabriel/routerscope/issues?q=is%3Aopen+label%3A%22good+first+issue%22).
+> A linha de comando (importar, buscar, diff) já pode ser testada a partir do código-fonte, veja o [Início rápido](#início-rápido); a interface web ainda não está pronta. Três bibliotecas independentes já podem ser testadas a partir do código-fonte: [`netcmd-safety`](packages/netcmd-safety), [`netprompt`](packages/netprompt) e [`netaddr-search`](packages/netaddr-search). Acompanhe o repositório ou pegue uma [good first issue](https://github.com/dalcorsogabriel/routerscope/issues?q=is%3Aopen+label%3A%22good+first+issue%22).
 
 ## Por quê
 
 *Tudo que seus roteadores já te mostraram, e tudo que está configurado neles, pesquisável em milissegundos. Navegue como no Winbox, em qualquer fabricante. Teste uma mudança antes de aplicar.*
 
 Engenheiros de rede perdem minutos todo dia rolando histórico de terminal, dando grep em backup de config e perguntando "como estava o `display bgp peer` antes da janela de ontem?". As ferramentas existentes cobrem bem Cisco/Juniper/Arista e mal **Huawei VRP, MikroTik RouterOS e Nokia SR OS**. O routerscope ocupa esse espaço.
+
+## Início rápido
+
+Ainda não está no PyPI: instale a partir de um clone deste repositório (Python 3.12+).
+
+```sh
+git clone https://github.com/dalcorsogabriel/routerscope && cd routerscope
+uv tool install --with ./packages/netcmd-safety --with ./packages/netprompt --with ./packages/netaddr-search ./packages/routerscope
+```
+
+
+```sh
+routerscope import sessao.log                  # SecureCRT, PuTTY, MobaXterm, logs simples, ou uma config
+routerscope search "neighbor ip:192.0.2.0/24"  # palavras e filtros tipados; --json para scripts
+routerscope diff --device PE1                  # versão anterior vs. última; código de saída 1 se houver mudanças
+```
+
+Também: `import` de pastas, `-` (colar texto) e histórico do Oxidized/RANCID, `watch`, `locate`, `show`, `changes`, `devices`, `history`. Segredos são sempre ocultados antes de qualquer coisa ser gravada. Referência completa (em inglês): [docs/cli.md](docs/cli.md).
 
 ## O que vai fazer
 
