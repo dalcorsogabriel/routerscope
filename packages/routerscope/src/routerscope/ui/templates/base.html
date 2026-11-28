@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "historyCacheSize": 0, "selfRequestsOnly": true}'>
+<title>{% block title %}routerscope{% endblock %}</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/htmx.min.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">routerscope</a>
+  <nav>
+    <a href="/">Search</a>
+    <a href="/devices">Devices</a>
+  </nav>
+  {% block searchform %}
+  <form class="search" action="/" method="get" role="search">
+    <input id="q" name="q" type="search" value="" placeholder="Search everything  ( / )" autocomplete="off" spellcheck="false" aria-label="Search query">
+    <button type="submit">Search</button>
+  </form>
+  {% endblock %}
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+<footer>Local and read-only. Nothing leaves this machine.</footer>
+</body>
+</html>

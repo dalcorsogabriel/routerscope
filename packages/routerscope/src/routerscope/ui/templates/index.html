@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{% if q %}{{ q }} - {% endif %}routerscope{% endblock %}
+{% block searchform %}
+<form class="search" action="/" method="get" role="search">
+  <input id="q" name="q" type="search" value="{{ q }}" placeholder="Search everything  ( / )" autocomplete="off" spellcheck="false" aria-label="Search query" autofocus
+         hx-get="/" hx-trigger="input changed delay:250ms, search" hx-target="#results" hx-swap="innerHTML" hx-push-url="true" hx-sync="this:replace" hx-indicator="#busy">
+  <button type="submit">Search</button>
+  <span id="busy" class="busy" aria-hidden="true">searching...</span>
+</form>
+{% endblock %}
+{% block content %}
+{% include "_help.html" %}
+<section id="results" aria-live="polite">
+{% include "_results.html" %}
+</section>
+{% endblock %}

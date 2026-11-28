@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ snapshot.hostname or "snapshot" }} {{ snapshot.id[:12] }} - routerscope{% endblock %}
+{% block content %}
+<div class="two-col">
+<section class="view">
+  <h2>{{ snapshot.hostname or "(unknown device)" }}
+    <span class="meta">{{ snapshot.kind }}{% if snapshot.command %}: <code>{{ snapshot.command }}</code>{% endif %}{% if snapshot.vendor %} &middot; {{ snapshot.vendor }}{% endif %} &middot; <time datetime="{{ snapshot.captured_at.isoformat() }}">{{ snapshot.captured_at|fmt_time }}</time></span>
+  </h2>
+  <p class="meta">id <code>{{ snapshot.id[:12] }}</code> &middot; {{ snapshot.line_count }} lines &middot; {{ snapshot.size }} bytes &middot; source: {{ snapshot.source.importer }}
+    {% if previous_id %} &middot; <a href="{{ diff_url(previous_id, snapshot.id) }}">diff with previous</a>{% endif %}</p>
+  {% if has_prev %}<p><a href="/snapshots/{{ snapshot.id }}?page={{ page - 1 }}">Previous lines</a></p>{% endif %}
+  <table class="code" id="code">
+    <tbody>
+    {% for number, text in lines %}
+      <tr id="L{{ number }}" data-line="{{ number }}"><td class="ln"><a href="#L{{ number }}">{{ number }}</a></td><td class="text">{{ text }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if has_next %}<p><a href="/snapshots/{{ snapshot.id }}?page={{ page + 1 }}">Next lines</a></p>{% endif %}
+</section>
+<aside class="history">
+  <h3>History</h3>
+  {% if not versions %}
+  <p class="hint">No device name, so no history.</p>
+  {% else %}
+  <ul>
+  {% for version in versions %}
+    <li{% if version.current %} class="current"{% endif %}>
+      <a href="{{ snapshot_url(version.snapshot.id) }}"><time datetime="{{ version.snapshot.captured_at.isoformat() }}">{{ version.snapshot.captured_at|fmt_time }}</time></a>
+      {% if version.previous_id %}<a class="small" href="{{ diff_url(version.previous_id, version.snapshot.id) }}">diff</a>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  {% endif %}
+</aside>
+</div>
+{% endblock %}
