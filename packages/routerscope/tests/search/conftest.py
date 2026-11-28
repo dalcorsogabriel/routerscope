@@ -70,6 +70,7 @@ BGP_SUMMARY_PE1_LATER = BGP_SUMMARY_PE1.replace("01:02:03", "05:06:07")
 @pytest.fixture
 def store() -> Iterator[Store]:
     with Store.open(":memory:", redactor=lambda text, vendor: text) as s:
+
         def add(
             content: str, host: str, vendor: str, kind: str, days: int, cmd: str | None = None
         ) -> None:

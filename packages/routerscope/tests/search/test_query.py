@@ -119,7 +119,7 @@ def test_default_now_is_current_time() -> None:
     since = parse_query("x since:1h").since
     assert since is not None
     assert abs((datetime.now(UTC) - since) - timedelta(hours=1)) < timedelta(seconds=30)
-    naive = datetime(2026, 1, 1)  # noqa: DTZ001 - a naive reference is read as UTC
+    naive = datetime(2026, 1, 1)
     assert parse_query("x since:1h", now=naive).since == datetime(2025, 12, 31, 23, tzinfo=UTC)
 
 
@@ -176,7 +176,9 @@ def test_limits_and_non_string() -> None:
 
 
 def test_format_round_trip_examples() -> None:
+    assert q("x history:no").history is False
     for text in [
+        "iface:Gi0/1 x history:off",
         'ip:192.0.2.0/24 "a b" -"c d" mac:aabb.cc00.1122 iface:"Gig 0/1" device:PE*',
         "asn:64500 community:64500:100 cmd:show since:3d until:2026-01-01 history:yes kind:session",
         r'"a\"b" "c\\d" covers:2001:db8::1 overlaps:192.0.2.0/24 vendor:vrp',
