@@ -14,6 +14,7 @@ from routerscope.model import (
     split_lines,
 )
 from routerscope.storage import (
+    InvalidInputError,
     QuerySyntaxError,
     Redactor,
     Store,
@@ -415,3 +416,26 @@ def test_performance_smoke(tmp_path: Path, src: Source, redactor: Redactor) -> N
         query = time.perf_counter() - t
     assert ingest < 60
     assert query < 20
+
+
+def test_find_snapshot_ids_by_prefix(store: Store, src: Source) -> None:
+    ids = [
+        store.add_snapshot(
+            f"hostname r{n}\n",
+            source=src,
+            kind="config",
+            captured_at=datetime(2026, 1, 1, tzinfo=UTC),
+            hostname=f"r{n}",
+        ).id
+        for n in range(3)
+    ]
+    assert store.find_snapshot_ids(ids[0][:10]) == [ids[0]]
+    assert sorted(store.find_snapshot_ids("0123456789abcdef"[0], limit=50)) == sorted(
+        i for i in ids if i.startswith("0")
+    )
+    assert store.find_snapshot_ids(ids[1], limit=1) == [ids[1]]
+    assert store.find_snapshot_ids("ffffffffffff") == []
+    with pytest.raises(InvalidInputError):
+        store.find_snapshot_ids("xyz")
+    with pytest.raises(InvalidInputError):
+        store.find_snapshot_ids("A%")

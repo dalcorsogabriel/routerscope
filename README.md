@@ -12,13 +12,31 @@
 
 > ⚠️ **Experimental project.** routerscope is in an early, experimental phase and under active development. Commands, APIs and the database format may change without notice, and nothing has been validated against real devices at scale yet. Do not rely on it for production work.
 >
-> The app is not usable yet. Three standalone libraries can already be tried from source: [`netcmd-safety`](packages/netcmd-safety), [`netprompt`](packages/netprompt) and [`netaddr-search`](packages/netaddr-search). Star/watch the repo, or pick a [good first issue](https://github.com/dalcorsogabriel/routerscope/issues?q=is%3Aopen+label%3A%22good+first+issue%22).
+> The command line (import, search, diff) can be tried from source, see the [Quickstart](#quickstart); the web UI is not ready. Three standalone libraries can already be tried from source: [`netcmd-safety`](packages/netcmd-safety), [`netprompt`](packages/netprompt) and [`netaddr-search`](packages/netaddr-search). Star/watch the repo, or pick a [good first issue](https://github.com/dalcorsogabriel/routerscope/issues?q=is%3Aopen+label%3A%22good+first+issue%22).
 
 ## Why
 
 *Everything your routers have ever shown you, and everything configured on them, searchable in milliseconds. Browse it like Winbox, on any vendor. Test a change before you apply it.*
 
 Network engineers lose minutes every day scrolling terminal history, grepping config backups and asking "what did `display bgp peer` look like before last night's window?". Existing tools cover Cisco/Juniper/Arista well and **Huawei VRP, MikroTik RouterOS and Nokia SR OS** poorly. routerscope fills that gap.
+
+## Quickstart
+
+Not on PyPI yet: install from a clone of this repository (Python 3.12+).
+
+```sh
+git clone https://github.com/dalcorsogabriel/routerscope && cd routerscope
+uv tool install --with ./packages/netcmd-safety --with ./packages/netprompt --with ./packages/netaddr-search ./packages/routerscope
+```
+
+
+```sh
+routerscope import session.log                 # SecureCRT, PuTTY, MobaXterm, plain logs, or a config
+routerscope search "neighbor ip:192.0.2.0/24"  # words and typed filters; --json for scripts
+routerscope diff --device PE1                  # previous version vs latest; exit code 1 on changes
+```
+
+Also: `import` folders, `-` (paste) and Oxidized/RANCID history, `watch`, `locate`, `show`, `changes`, `devices`, `history`. Secrets are always redacted before anything is stored. Full reference: [docs/cli.md](docs/cli.md).
 
 ## What it will do
 
