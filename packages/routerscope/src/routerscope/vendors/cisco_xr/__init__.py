@@ -6,16 +6,18 @@ from collections.abc import Sequence
 
 from routerscope.model import ParsedConfig, ParseResult, Snapshot
 from routerscope.vendors._cmd import dispatch, readonly
+from routerscope.vendors._detect import XR
 from routerscope.vendors.base import BaseVendorPlugin
 from routerscope.vendors.cisco_xr.commands import SPECS
 from routerscope.vendors.cisco_xr.config import parse_xr
 
 
 class Plugin(BaseVendorPlugin):
-    """Detects Cisco IOS XR text through netprompt, parses configs and state commands."""
+    """Cisco IOS XR plugin (detects prompts, banners, config syntax)."""
 
     id = "cisco_xr"
     name = "Cisco IOS XR"
+    config_markers = XR
 
     def parse_config(self, text: str, snapshot: Snapshot) -> ParsedConfig:
         return parse_xr(text, snapshot, self.id)

@@ -6,16 +6,18 @@ from collections.abc import Sequence
 
 from routerscope.model import ParsedConfig, ParseResult, Snapshot
 from routerscope.vendors._cmd import dispatch, readonly
+from routerscope.vendors._detect import VRP
 from routerscope.vendors.base import BaseVendorPlugin
 from routerscope.vendors.huawei_vrp.commands import SPECS
 from routerscope.vendors.huawei_vrp.config import parse_vrp
 
 
 class Plugin(BaseVendorPlugin):
-    """Detects Huawei VRP text through netprompt, parses configs and state commands."""
+    """Huawei VRP plugin (detects prompts, banners, config syntax)."""
 
     id = "huawei_vrp"
     name = "Huawei VRP"
+    config_markers = VRP
 
     def parse_config(self, text: str, snapshot: Snapshot) -> ParsedConfig:
         return parse_vrp(text, snapshot, self.id)

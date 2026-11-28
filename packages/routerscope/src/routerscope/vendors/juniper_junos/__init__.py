@@ -6,16 +6,18 @@ from collections.abc import Sequence
 
 from routerscope.model import ParsedConfig, ParseResult, Snapshot
 from routerscope.vendors._cmd import dispatch, readonly
+from routerscope.vendors._detect import JUNOS
 from routerscope.vendors.base import BaseVendorPlugin
 from routerscope.vendors.juniper_junos.commands import SPECS
 from routerscope.vendors.juniper_junos.config import parse_junos
 
 
 class Plugin(BaseVendorPlugin):
-    """Detects Junos text through netprompt, parses configs and state commands."""
+    """Junos plugin (detects prompts, banners, config syntax)."""
 
     id = "juniper_junos"
     name = "Juniper Junos"
+    config_markers = JUNOS
 
     def parse_config(self, text: str, snapshot: Snapshot) -> ParsedConfig:
         return parse_junos(text, snapshot, self.id)

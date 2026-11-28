@@ -10,6 +10,7 @@ from pydantic import Field
 
 from routerscope.model import ParsedConfig, ParseResult, Snapshot
 from routerscope.model._base import Frozen
+from routerscope.vendors._detect import Marker, config_score
 
 
 class SnippetIntent(Frozen):
@@ -67,16 +68,21 @@ class VendorPlugin(Protocol):
 class BaseVendorPlugin:
     """Defaults for :class:`VendorPlugin`: override only what the vendor supports.
 
-    Subclasses must set ``id`` and ``name``. By default detection delegates to netprompt,
-    segmentation delegates to netprompt, parsing returns empty results, no commands are
+    Subclasses must set ``id`` and ``name``. By default detection delegates to netprompt
+    (prompts and banners, confidence 1.0) and, if the subclass sets ``config_markers``, also
+    scores plain configuration syntax (confidence below 1.0). Segmentation delegates to
+    netprompt, parsing returns empty results, no commands are
     declared and no snippets are rendered.
     """
 
     id: str = ""
     name: str = ""
+    config_markers: tuple[Marker, ...] = ()
 
     def detect(self, text: str) -> float:
-        return 1.0 if netprompt.detect_vendor(text) == self.id else 0.0
+        if netprompt.detect_vendor(text) == self.id:
+            return 1.0
+        return config_score(text, self.config_markers)
 
     def segment(self, text: str) -> list[netprompt.Segment]:
         return netprompt.segment(text, vendor=self.id)

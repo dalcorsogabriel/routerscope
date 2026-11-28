@@ -6,16 +6,18 @@ from collections.abc import Sequence
 
 from routerscope.model import ParsedConfig, ParseResult, Snapshot
 from routerscope.vendors._cmd import dispatch, readonly
+from routerscope.vendors._detect import IOS
 from routerscope.vendors.base import BaseVendorPlugin
 from routerscope.vendors.cisco_ios.commands import SPECS
 from routerscope.vendors.cisco_ios.config import parse_ios_like
 
 
 class Plugin(BaseVendorPlugin):
-    """Detects Cisco IOS / IOS-XE text through netprompt, parses configs and state commands."""
+    """Cisco IOS / IOS-XE plugin (detects prompts, banners, config syntax)."""
 
     id = "cisco_ios"
     name = "Cisco IOS / IOS-XE"
+    config_markers = IOS
 
     def parse_config(self, text: str, snapshot: Snapshot) -> ParsedConfig:
         return parse_ios_like(text, snapshot, self.id)
