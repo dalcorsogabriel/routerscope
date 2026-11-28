@@ -66,8 +66,17 @@ FREE_RULES: tuple[tuple[Rule, str], ...] = (
         rule(
             "ros-text",
             r"(?<![\w.-])(?:comment|note|description|contact|location|supplicant-identity"
-            r"|up-script|down-script)="
+            r"|up-script|down-script|ssid|common-name|organization|unit)="
             r'(?P<v>"(?:[^"\\]|\\.)*"|\S+)',
+        ),
+        "desc",
+    ),
+    (
+        rule(
+            "sros-system-contact",
+            r'^\s*(?:contact|location)\s+(?P<v>"[^"]*")',
+            ctx=r"^system\b",
+            parent_only=True,
         ),
         "desc",
     ),

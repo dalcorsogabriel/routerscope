@@ -31,14 +31,14 @@ _V = rf"(?P<v>{_VP})"
 _TYPES = (
     r"[0-9]{1,3}|cipher|irreversible-cipher|simple|plain-text|plain|clear|encrypted|hash2?"
     r"|md5|sha[\w-]*|aes[\w-]*|3des|des|(?:hmac|cmac)-[\w-]+|message-digest|password|local|remote"
-    r"|ascii-text|ascii|hexadecimal|hex|key|type|value|level|text|set-key"
+    r"|ascii-text|ascii|hexadecimal|hex|key|type|value|level|text|set-key|pass-phrase"
 )
 # possessive: never give a type token back to be mistaken for the value
 _SKIP = rf"(?:(?:{_TYPES}):?\s+){{0,6}}+"
 _DENY = (
     r"(?!(?:is|are|was|set|has|not|can|will|required|configured|none|disabled|enabled|prompt"
     r"|policy|encryption|recovery|address|hostname|min-length|max-length|lifetime|aging|add|print"
-    r"|remove|edit|find|export|enable|disable|for|of|with|from|and|or|to"
+    r"|remove|edit|find|export|enable|disable|complexity-check|for|of|with|from|and|or|to"
     r"|history|attempts|retries|key-string|key-chain|keychain|config-key|peer)(?:\s|$|;))(?![{}])(?!\"\")"
 )
 _COMM_SKIP = r"(?:(?:read|write|complex|cipher|simple|irreversible-cipher)\s+){0,3}+"
@@ -56,7 +56,7 @@ _KEYWORDS = (
     r"|plain-text-password-value|simple-password|ascii-text|hexadecimal|secret-key|api-?key"
     r"|token|bearer|read-community|write-community|community-string|snmpv2c-community"
     r"|enablepw|creds?|credentials|master-password|[\w]+_(?:key|secret|password|token)"
-    r"|key-hash|ssh-key"
+    r"|key-hash|ssh-key|password-key|[\w-]*wep-key|shared-key-simple"
 )
 _SEP = r"(?:\s*[=:]\s*|\s+)"  # "key X", "key: X", "Key  :  X", "key = X"
 
@@ -65,8 +65,8 @@ RULES: tuple[Rule, ...] = (
     rule("vrp-blob-old", r"(?P<v>%@%@.*?%@%@)"),
     rule(
         "url-credentials",
-        r"(?<![\w+.-])[A-Za-z][A-Za-z0-9+.-]{0,30}://(?P<v1>[^\s:/@\"'<>]+):(?P<v>[^\s\"'/]+)@"
-        r"(?=[^\s@\"']+)",
+        r"(?<![\w+.-])[A-Za-z][A-Za-z0-9+.-]{0,30}://(?P<v1>[^\s:/@\"'<>]+):"
+        r"(?P<v>\"[^\"\r\n]*\"|'[^'\r\n]*'|(?!\d{1,5}/)[^\s\"']+)@(?=[^\s@\"']+)",
     ),
     rule(
         "url-user",
@@ -108,7 +108,7 @@ RULES: tuple[Rule, ...] = (
     rule("auth-key-word", rf"(?<![\w-])authentication\s+key{_SEP}{_SKIP}{_DENY}{_V}"),
     rule(
         "assign",
-        r"(?<![\w.-])[\w.-]*?(?:password|passwd|passphrase|secret|token|psk|key)\s*=\s*(?!\"\")"
+        r"(?<![\w.-])[\w.-]*?(?:password|passwd|passphrase|secret|token|psk|key(?:-\d+)?)\s*=\s*(?!\"\")"
         r'(?P<v>"(?:[^"\\]|\\.)+"|\S+)',
     ),
     rule(
@@ -122,7 +122,7 @@ RULES: tuple[Rule, ...] = (
     rule(
         "xml-secret",
         r"<(?P<tag>(?:[\w-]*password[\w-]*|[\w-]*-key|[\w-]*secret[\w-]*|ascii-text|hexadecimal"
-        r"|[\w-]*passphrase[\w-]*|read-community|write-community))>(?P<v>[^<>]+)</(?P=tag)>",
+        r"|[\w-]*passphrase[\w-]*|read-community|write-community|key|community))>(?P<v>[^<>]+)</(?P=tag)>",
     ),
     rule("xml-community", r"<community>\s*<name>(?P<v>[^<>]+)</name>"),
     rule(
@@ -151,6 +151,10 @@ RULES: tuple[Rule, ...] = (
         "community-flat",
         r"(?<![\w-])(?:usm-)?community\s+(?P<v>\"[^\"]*\")"
         r"(?=\s+hash2?\b|\s+(?:r|rw|rwa|na)\b|\s+group\b|\s*\{\s*(?:access-permissions|$))",
+    ),
+    rule(
+        "community-flat-bare",
+        r"(?<![\w-])community\s+(?P<v>[^\s\"{};]+)(?=\s+(?:r|rw|rwa|na)(?:\s|$))",
     ),
     rule(
         "ros-snmp-name",
@@ -204,8 +208,15 @@ RULES: tuple[Rule, ...] = (
     ),
     rule(
         "auth-mode-simple",
-        rf"(?<![\w-])authentication-mode\s+(?:simple|plain)\s+(?:cipher\s+)?{_DENY}{_V}",
+        r"(?<![\w-])authentication-mode\s+(?:simple|plain|sha[\w-]*|hmac-[\w-]+)\s+"
+        rf"(?:(?:key-id\s+\d+\s+)?cipher\s+)?{_DENY}{_V}",
     ),
+    # IOS "crypto isakmp"-style: "pre-shared-key address 192.0.2.1 key SECRET"
+    rule(
+        "psk-address",
+        rf"(?<![\w-])pre-shared-key\s+address\s+\S+(?:\s+(?:mask\s+)?\S+)*?\s+key\s+{_SKIP}{_DENY}{_V}",
+    ),
+    rule("tunnel-key", rf"(?<![\w-])tunnel\s+key\s+{_DENY}{_V}"),
     rule("ssid-key", rf"(?<![\w-])ssid\s+\S+\s+key\s+{_SKIP}{_DENY}{_V}"),
     rule(
         "ssh-public-key",
@@ -239,9 +250,9 @@ _VALUE_GROUPS = {
 _WEAK = re.compile(rf"(?:{_TYPES})$", re.IGNORECASE)
 
 _PEM_RE = re.compile(
-    r"(?P<head>-----BEGIN (?P<t>[A-Z0-9 ]+?)-----)(?P<body>.*?)"
-    r"(?P<tail>-----END (?P=t)-----|\Z)",
-    re.DOTALL,
+    r"(?P<head>-----[ \t]*BEGIN[ \t]+(?P<t>[A-Z0-9 ]+?)[ \t]*-----)(?P<body>.*?)"
+    r"(?P<tail>-----[ \t]*END[ \t]+(?P=t)[ \t]*-----|\Z)",
+    re.DOTALL | re.IGNORECASE,
 )
 _CERT_RE = re.compile(
     r"(?P<head>^[ \t]*certificate[ \t]+(?:self-signed[ \t]+|ca[ \t]+)?[0-9A-Fa-f]+[ \t]*"

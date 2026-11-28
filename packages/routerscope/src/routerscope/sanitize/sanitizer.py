@@ -68,6 +68,7 @@ _EOL = re.compile(r"\r\n|\n|\r")
 _NAME = r'"?(?P<v>[^\s":;=<>]+)"?;?'
 _HOST_RULES: tuple[Rule, ...] = (
     rule("hostname", rf"^\s*(?:hostname|sysname|host-name)\s*[:=]?\s*{_NAME}"),
+    rule("device-name", rf"^\s*set\s+device\s+name\s+{_NAME}"),
     rule("host-name", rf"(?<![\w-])host-name\s*[:=]?\s*{_NAME}"),
     rule("system-name", rf"(?<![\w-])system\s+name\s*[:=]?\s*{_NAME}"),
     rule(
