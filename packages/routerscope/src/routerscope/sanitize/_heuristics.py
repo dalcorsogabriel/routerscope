@@ -48,7 +48,7 @@ _BENIGN = _w(
     "strength complexity continue quit exit more irreversible-cipher config-key "
     "password-encrypt terminal url usb flash key-value text set-key peer spi esp ah ipsec ipv4 "
     "ipv6 sha-512 keyed-md5 null pass-phrase complexity-check index hidden reason keychain end "
-    "begin warntime gracetime disable enable security"
+    "begin warntime gracetime disable enable security entries entry"
 )
 _BENIGN_NUM = re.compile(r"\d{1,5}$|(?:\d{1,3}\.){3}\d{1,3}$")
 _BENIGN_NAME = re.compile(
@@ -232,7 +232,9 @@ _NOT_DOMAIN_EXT = _w(
 )
 _HOST = re.compile(r"(?<![\w.@-])(?:[A-Za-z0-9_-]+\.)+(?P<tld>[A-Za-z]{2,24})(?![\w-])(?!=)")
 _RESERVED = re.compile(
-    r"(?:(?:^|\.)example\.(?:com|net|org)|\.(?:example|invalid|test|localhost)|^localhost)$", re.I
+    r"(?:(?:^|\.)example\.(?:com|net|org)|\.(?:example|invalid|test|localhost)|^localhost"
+    r"|(?:^|\.)(?:cisco|huawei|mikrotik|nokia|ipinfusion|arista)\.com|(?:^|\.)juniper\.net)$",
+    re.I,
 )
 
 

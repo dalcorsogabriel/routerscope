@@ -100,3 +100,10 @@ A legitimate value can be accepted through `.sanitize-allow` at the repository r
 or regular expression per line, `#` starts a comment. Entries are global (they apply to every
 finding in every file) and a regular expression must match the whole finding text. Keep entries
 narrow and comment why.
+
+Hand-written test data is marked with a `.sanitize-synthetic` file (see
+`packages/routerscope/tests/data/.sanitize-synthetic`). Under such a directory the check ignores
+only its free-text and user-name heuristics, because invented descriptions and user names are
+expected there; every strict check (secrets, keys, certificates, public addresses and ASNs,
+e-mail) still applies. Never put the marker next to captured device output: `fixtures/` must
+always be checked in full.

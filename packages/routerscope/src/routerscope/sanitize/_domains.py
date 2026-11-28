@@ -43,7 +43,9 @@ FQDN_RE = re.compile(
     r"(?P<tld>[A-Za-z]{2,24})(?![\w-])(?!=)(?!\.\w)"
 )
 _SAFE = re.compile(
-    r"(?:(?:^|\.)example\.(?:com|net|org)|\.(?:example|invalid|test|localhost)|^localhost)$",
+    # Reserved documentation names, plus the router vendors' own public domains (printed by
+    # `show version` and friends; they say nothing about the operator).
+    r"(?:(?:^|\.)example\.(?:com|net|org)|\.(?:example|invalid|test|localhost)|^localhost|(?:^|\.)(?:cisco|huawei|mikrotik|nokia|ipinfusion|arista)\.com|(?:^|\.)juniper\.net)$",
     re.IGNORECASE,
 )
 

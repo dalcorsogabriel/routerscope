@@ -39,7 +39,10 @@ _KW_BGP = re.compile(rf"^\s*bgp\s+{_NUM}", re.IGNORECASE)
 _KW_JUNOS_PEER = re.compile(rf"\+\d{{1,5}}\s+AS\s+{_NUM}", re.IGNORECASE)
 _KW_ORIGIN = re.compile(rf"(?<![\w-])(?:origin|aggregator)\s*:\s*(?:AS\s*)?{_NUM}", re.IGNORECASE)
 # AS15169, as15169, FROM-AS3356-IN, AS15169-PEERS: the number glued to "AS" inside a name
-_AS_GLUED = re.compile(r"(?<![A-Za-z0-9])AS(?P<asn>\d{1,10})(?![\d.:])", re.IGNORECASE)
+# Not "as4" / "as4byte" (the 4-byte-AS capability name in BGP capability lists).
+_AS_GLUED = re.compile(
+    r"(?<![A-Za-z0-9])AS(?!4(?![\d.:]))(?P<asn>\d{1,10})(?![\d.:A-Za-z_])", re.IGNORECASE
+)
 _CONFED = re.compile(r"confederation\s+peers\s+(?P<list>(?:\d{1,10}\s*)+)", re.IGNORECASE)
 _LABEL = re.compile(
     r"(?<![\w])(?:(?:bgp-)?as[ _-]?path(?:\s*[:=]\s*|\s+)|path\s*:\s*)(?=[\[\d{(])",

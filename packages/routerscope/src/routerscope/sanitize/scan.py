@@ -29,6 +29,17 @@ _OPAQUE_SUFFIXES = frozenset(
 
 _PROSE_SUFFIXES = frozenset({".md", ".rst"})
 
+SYNTHETIC_MARKER = ".sanitize-synthetic"
+"""A file with this name marks its directory tree as hand-written synthetic test data."""
+
+_SYNTHETIC_IGNORED = frozenset({"freetext", "username"})
+"""Heuristic kinds that only make sense for captured output (invented text is expected)."""
+
+
+def is_synthetic(path: Path) -> bool:
+    """True when ``path`` lies under a directory holding :data:`SYNTHETIC_MARKER`."""
+    return any((parent / SYNTHETIC_MARKER).is_file() for parent in path.resolve().parents)
+
 
 @dataclass(frozen=True, slots=True)
 class Finding:
@@ -185,7 +196,12 @@ def scan_file(path: Path, *, allow: Iterable[re.Pattern[str] | str] = ()) -> lis
     except UndecodableError as exc:
         return [Finding("binary", 0, 0, path.name, str(exc))]
     prose = path.suffix.lower() in _PROSE_SUFFIXES  # documentation: strict checks only
-    return scan(decoded.text, allow=allow, heuristics=not prose)
+    found = scan(decoded.text, allow=allow, heuristics=not prose)
+    if is_synthetic(path):
+        # Hand-written test data: descriptions and user names are invented on purpose. Every
+        # strict check (secrets, keys, public addresses and ASNs, e-mail) still applies.
+        found = [f for f in found if not (f.heuristic and f.kind in _SYNTHETIC_IGNORED)]
+    return found
 
 
 def scan_paths(
