@@ -85,8 +85,8 @@ class Hit:
     """One matching line, with the latest observation of its content.
 
     ``snapshot_id`` is the content hash, ``line_no`` is 1-based. ``hostname``, ``captured_at``,
-    ``kind``, ``vendor`` and ``command`` come from the newest observation of that content that satisfies
-    the search filters (``hostname`` is None when unknown, ``command`` None when absent).
+    ``kind``, ``vendor`` and ``command`` come from the newest observation of that content that
+    satisfies the search filters (``hostname`` is None when unknown, ``command`` None when absent).
     """
 
     snapshot_id: str
@@ -735,7 +735,7 @@ class Store:
 
     @staticmethod
     def _to_hits(rows: Sequence[Sequence[object]]) -> list[Hit]:
-        """Rows are ``(content_id, line_no, matched, text, host, captured_at, kind, cmd, vendor)``."""
+        """Rows are ``(content_id, line_no, matched, text, host, captured, kind, cmd, vendor)``."""
         return [
             Hit(
                 snapshot_id=str(r[0]),
