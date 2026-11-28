@@ -11,7 +11,7 @@ SERIAL_RE = re.compile(
     r"(?<![\w-])(?:"
     r"(?:processor board id|system serial number|chassis serial number|motherboard serial number"
     r"|serial number|serial-number|serial no\.?|board id|software[- ]id|licen[cs]e id|device esn"
-    r"|chassis-id)(?:\s*\([^)\r\n]*\))?"
+    r"|chassis-id|licen[cs]e\s+udi\s+pid\s+\S+\s+sn)(?:\s*\([^)\r\n]*\))?"
     r"\s*[:=#]?\s*"
     r"|(?:serial|sn|s/n|esn|barcode|clei(?:\s+code)?)\s*[:=]\s*"
     r")" + _VALUE,

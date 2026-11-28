@@ -1,0 +1,200 @@
+=== host uptime
+ZQHOST1 uptime is 3 weeks
+=== host uptime caps
+ZQHOST2 UPTIME IS 3 weeks
+=== host uptime crlf
+ZQHOST3 uptime is 3 weeks
+x
+=== host uptime tab
+ZQHOST4	uptime is 3 weeks
+=== hostname colon sp
+Hostname : ZQHOST5
+=== hostname tab
+Hostname:	ZQHOST6
+=== sysname eof
+sysname ZQHOST7=== sysname quote
+sysname "ZQHOST8"
+=== system name sp
+System Name            : ZQHOST9
+=== sros name
+system
+    name "ZQHOST10"
+=== sros mdcli flat
+/configure system name "ZQHOST11"
+=== sros mdcli info flat
+configure system name "ZQHOST12"
+=== junos host
+set system host-name ZQHOST13
+=== junos host hier
+system {
+    host-name ZQHOST14;
+}
+=== ros identity
+/system identity
+set name=ZQHOST15
+=== ros identity2
+/system identity set name="ZQHOST16"
+=== ros identity print
+[admin@ZQHOST17] > /system identity print
+  name: ZQHOST17
+=== ros identity print2
+[admin@ZQHOST18] > /system identity print
+         name: ZQHOST18
+=== ocnos
+hostname ZQHOST19
+=== xr
+RP/0/RSP0/CPU0:ZQHOST20#show run
+hostname ZQHOST20
+=== huawei prompt
+<ZQHOST21>display version
+[ZQHOST21-GigabitEthernet0/0/1]
+=== huawei prompt2
+[~ZQHOST22]
+[*ZQHOST22]
+[~ZQHOST22-bgp]
+=== junos prompt
+bob@ZQHOST23> show version
+bob@ZQHOST23# show
+{master:0}
+bob@ZQHOST23>
+=== sros prompt
+A:ZQHOST24# show
+*A:ZQHOST24>config# 
+*(ex)[/configure system]
+A:admin@ZQHOST24# 
+[ex:/configure]
+A:admin@ZQHOST24#
+=== sros mdcli prompt
+(ex)[/]
+A:ZQHOST25# info
+=== ios prompt
+ZQHOST26#show run
+ZQHOST26(config)#int g0/1
+ZQHOST26(config-if)#
+=== ios hostname upper
+hostname ZQHOST27
+this is zqhost27 here
+=== ios banner
+banner motd ^CZQBAN28 line
+line2^C
+=== banner #
+banner motd #
+ZQBAN29
+more ZQ29
+#
+=== banner %
+banner login %
+ZQBAN30 text
+%
+=== banner exec
+banner exec $ ZQBAN31 $
+=== banner crlf
+banner motd ^C
+ZQBAN32
+^C
+=== banner ^C w/ trailing
+banner motd ^C ZQBAN33 ^C
+hostname x
+=== huawei header
+header login information "ZQBAN34 text"
+=== huawei header2
+header shell information "ZQ35"
+=== junos login msg
+set system login message "ZQBAN36 text"
+=== junos login msg hier
+system { login { message "ZQBAN37"; announcement ZQ37b; } }
+=== junos login msg ml
+system {
+    login {
+        message "ZQ38
+\n ZQ38b";
+    }
+}
+=== sros motd
+    login-control
+        motd text "ZQ39"
+=== sros motd mdcli
+/configure system login-control motd text "ZQ40"
+=== ros banner
+/system note set note="ZQ41" show-at-login=yes
+=== ros login banner
+/ip hotspot profile set 0 login-by=http-chap
+/system note
+set note="ZQ42"
+=== desc sp
+interface Gi0/1
+ description : ZQ43
+=== desc upper
+ DESCRIPTION ZQ44
+=== desc tab
+	description	ZQ45
+=== desc eof
+ description ZQ46=== desc junos
+    description "ZQ47 text";
+=== desc junos set
+set interfaces ge-0/0/0 description "ZQ48 text"
+=== desc junos nodesc
+set interfaces ge-0/0/0 description ZQ49
+=== desc sros
+            description "ZQ50"
+=== desc sros md
+/configure router interface "x" description "ZQ51"
+=== desc huawei
+ description ZQ52 to customer
+=== desc ros
+/ip address add address=192.0.2.1/30 comment="ZQ53 cust" interface=ether1
+=== desc ros noquote
+/ip address add address=192.0.2.1/30 comment=ZQ54 interface=ether1
+=== desc ros comment cont
+/ip address add address=192.0.2.1/30 comment="ZQ55 \n    cust" interface=ether1
+=== desc ocnos
+ description ZQ56 cust
+=== desc xr
+ description ZQ57
+=== desc show int
+GigabitEthernet0/1 is up, line protocol is up
+  Description: ZQ58 customer
+=== alias
+alias exec ZQ59 show ip route
+=== vrf
+ip vrf ZQVRF60
+ rd 1:1
+=== snmp loc
+snmp-server location ZQ61 building 4
+snmp-server contact ZQ62@acme-isp.com.br
+=== snmp loc huawei
+snmp-agent sys-info location ZQ63
+snmp-agent sys-info contact ZQ64
+=== snmp junos
+snmp {
+    location "ZQ65";
+    contact "ZQ66";
+}
+=== snmp ros
+/snmp set contact=ZQ67 location=ZQ68 enabled=yes
+=== snmp sros
+    snmp
+    exit
+    system
+        contact "ZQ69"
+        location "ZQ70"
+=== username ros
+/user add name=ZQ71 group=full
+=== username cisco
+username ZQ72 privilege 15 secret 9 $9$aaa$bbb
+=== username junos
+set system login user ZQ73 class super-user
+=== username huawei
+local-user ZQ74 password irreversible-cipher x
+local-user ZQ74 service-type ssh
+=== username sros
+    security
+        user "ZQ75"
+=== username sros md
+/configure system security user-params local-user user "ZQ76" password "x"
+=== username ocnos
+username ZQ77 role network-admin password 5 $1$x$y
+=== login name
+aaa authentication login ZQ78 local
+=== ssh user
+ssh user ZQ79

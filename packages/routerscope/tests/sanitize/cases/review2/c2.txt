@@ -1,0 +1,208 @@
+=== xr snmp encrypted
+snmp-server user ZQUSR2 ZQGRP v3 auth md5 encrypted ZQAUTH2 priv aes 128 encrypted ZQPRIV2
+=== xr snmp v3 2
+ snmp-server user bob grp v3 auth sha ZQAUTH3 priv aes 128 ZQPRIV3
+=== xr snmp v3 3 clear
+snmp-server user bob grp v3 auth sha clear ZQAUTH4 priv aes 128 clear ZQPRIV4
+=== sros ntp key
+ntp authentication-key 1 key "ZQNTP5" type message-digest
+=== sros ntp key 2
+    authentication-key 1 key "ZQNTP6" hash2 type message-digest
+=== sros mdcli flat
+/configure system security snmp community "ZQCOMM7" hash2 access-permissions r
+=== sros mdcli classic
+            community "ZQCOMM8" hash2 r version both
+=== sros hash-key
+            hash-key ZQHASH9 hash2
+=== sros usm
+usm-community "ZQCOMM10" hash2 r
+=== junos md5
+type md5 value ZQJ11
+=== junos set
+set system root-authentication encrypted-password "$1$ZQJ12$abcdefgh"
+=== junos set 2
+set system login user bob authentication plain-text-password-value ZQJ13
+=== junos set 3
+set protocols bgp group X authentication-key "$9$ZQJ14"
+=== junos hier
+    authentication-key "$9$ZQ15-ab";
+=== junos hier2
+     secret "$9$ZQ16";  ## SECRET-DATA
+=== junos hier3
+        encrypted-password "$6$ZQ17$aaaaaaaaaa"; ## SECRET-DATA
+=== junos snmp
+    community ZQCOMM18 {
+        authorization read-only;
+    }
+=== junos snmp v3
+    usm {
+        local-engine {
+            user ZQUSER19 {
+                authentication-sha {
+                    authentication-password "$9$ZQ19a";
+                }
+                privacy-aes128 {
+                    privacy-password "$9$ZQ19b";
+                }
+            }
+        }
+    }
+=== junos radius
+ radius-server 10.0.0.1 { secret "$9$ZQ20"; }
+=== junos tacplus
+set system tacplus-server 10.0.0.1 secret "$9$ZQ21"
+=== junos ike
+set security ike policy P pre-shared-key ascii-text "$9$ZQ22"
+set security ike policy P pre-shared-key hexadecimal ZQ23ABCD
+=== junos aes
+set protocols isis interface ge-0/0/0 level 2 hello-authentication-key "$9$ZQ24"
+=== junos hmac
+ authentication { key "$9$ZQ25"; algorithm hmac-sha-1-96; }
+=== junos plain
+ encrypted-password ZQ26;
+=== junos ssh
+    ssh-rsa "ssh-rsa AAAAB3NzaC1yc2EZQ27ZQ27 user@host"; ## SECRET-DATA
+=== junos radius2
+set access radius-server 10.1.1.1 secret ZQ28
+=== junos nested secret
+   secret "ZQ29 with space";
+=== huawei local-user
+local-user ZQU30 password irreversible-cipher $1a$ZQ30$abc
+=== huawei local-user2
+ local-user admin password cipher ZQ31
+=== huawei snmp
+snmp-agent community read cipher ZQ32
+snmp-agent community write ZQ33 mib-view v
+snmp-agent usm-user v3 ZQU34 authentication-mode sha cipher ZQ34
+snmp-agent usm-user v3 u privacy-mode aes128 cipher ZQ35
+=== huawei hwtacacs
+hwtacacs-server shared-key cipher ZQ36
+hwtacacs-server template t
+ hwtacacs-server shared-key cipher %^%#ZQ37%^%#
+=== huawei radius
+radius-server shared-key cipher ZQ38
+ radius-server shared-key simple ZQ39
+=== huawei ospf
+ ospf authentication-mode md5 1 cipher ZQ40
+ ospf authentication-mode hmac-sha256 1 cipher ZQ41
+ isis authentication-mode md5 cipher ZQ42
+ bgp peer 192.0.2.1 password cipher ZQ43
+ peer 192.0.2.1 password simple ZQ44
+ authentication-mode simple ZQ45
+ authentication-mode md5 ZQ46
+=== huawei ssh
+ssh user ZQ47 authentication-type password
+rsa peer-public-key ZQ48
+ public-key-code begin
+  3082010A02820101ZQ48AAAA
+ public-key-code end
+=== huawei ike
+ike peer p
+ pre-shared-key cipher ZQ49
+ pre-shared-key simple ZQ50
+=== huawei ftp
+ftp server enable
+ set authentication password cipher ZQ51
+=== ocnos
+ snmp-server view all .1 included
+ snmp-server community ZQ52 ro
+ snmp-server user ZQ53 auth md5 ZQ54 priv des ZQ55
+ username ZQ56 role network-admin password ZQ57
+ username ZQ58 role network-admin password encrypted ZQ59
+ tacacs-server key 7 ZQ60
+ key chain k
+  key 1
+   key-string ZQ61
+ ntp authentication-key 5 md5 ZQ62
+=== cisco misc
+ enable secret 9 $9$ZQ63$aaaaa
+ enable password 7 ZQ64
+ username u secret 5 $1$ZQ65$aaa
+ radius server R
+  key 7 ZQ66
+  key ZQ67
+ aaa group server tacacs+ g
+ tacacs server T
+  key 0 ZQ68
+  address ipv4 192.0.2.1
+ ip ssh pubkey-chain
+ snmp-server community ZQ69 RO
+ snmp-server community ZQ70 view v RW
+ snmp-server host 10.1.1.1 ZQ71
+ snmp-server host 10.1.1.1 traps version 2c ZQ72
+ snmp-server host 10.1.1.1 version 3 auth ZQ73
+ ip ospf authentication-key ZQ74
+ ip ospf message-digest-key 1 md5 7 ZQ75
+ ip ospf message-digest-key 1 md5 ZQ76
+ neighbor 192.0.2.1 password ZQ77
+ neighbor 192.0.2.1 password 7 ZQ78
+ wlan x 1 ssid
+  security wpa psk set-key ascii 0 ZQ79
+ crypto isakmp key ZQ80 address 192.0.2.1
+ crypto isakmp key 6 ZQ81 address 192.0.2.1
+ pre-shared-key local ZQ82
+ pre-shared-key remote ZQ83
+ pre-shared-key ZQ84
+ ppp chap password 7 ZQ85
+ ppp authentication pap
+ ppp pap sent-username u password 7 ZQ86
+ ip ospf authentication message-digest
+ tunnel key ZQ87
+ vrrp 1 authentication text ZQ88
+ vrrp 1 authentication md5 key-string ZQ89
+ vrrp 1 authentication md5 key-chain x
+ standby 1 authentication md5 key-string ZQ90
+ standby 1 authentication ZQ91
+ line con 0
+  password ZQ92
+  password 7 ZQ93
+  secret 9 $9$ZQ94
+ ip http client password ZQ95
+ ip ftp password ZQ96
+ ip ftp username ZQ97
+ ntp authentication-key 1 md5 ZQ98
+ ntp authentication-key 1 sha1 ZQ99
+ key config-key password-encrypt ZQ100
+ password encryption aes
+ call-home
+  contact-email-addr ZQ101@acme-isp.com.br
+=== cisco bgp
+ neighbor 192.0.2.1 password ZQ102
+ neighbor G password ZQ103
+ neighbor 192.0.2.1 ao ZQ104 include-tcp-options
+ neighbor 192.0.2.1 inherit peer-session ZQ105
+ neighbor 192.0.2.1 description ZQ106
+=== xr more
+ neighbor 192.0.2.1
+  password encrypted ZQ107
+  password clear ZQ108
+ secret 9 $9$ZQ109
+ username u
+  secret 10 $6$ZQ110$aaa
+  password 7 ZQ111
+ tacacs-server host 192.0.2.1 port 49
+  key 7 ZQ112
+ radius-server host 192.0.2.1 auth-port 1 acct-port 2
+  key 7 ZQ113
+ snmp-server community ZQ114 RO SystemOwner
+ snmp-server community ZQ115 RW
+ snmp-server user u g v3 auth sha encrypted ZQ116 priv aes 128 encrypted ZQ117
+ key chain K
+  key 1
+   accept-lifetime 00:00:00 january 1 2020 infinite
+   key-string password 060506324F41584B56
+   key-string clear ZQ118
+   cryptographic-algorithm HMAC-MD5
+ mpls ldp
+  neighbor 192.0.2.1 password encrypted ZQ119
+ router isis 1
+  interface x
+   hello-password hmac-md5 encrypted ZQ120
+   hello-password text ZQ121
+  lsp-password keychain K
+  lsp-password hmac-md5 clear ZQ122
+ router ospf 1
+  area 0
+   authentication message-digest
+   message-digest-key 1 md5 encrypted ZQ123
+  authentication-key ZQ124

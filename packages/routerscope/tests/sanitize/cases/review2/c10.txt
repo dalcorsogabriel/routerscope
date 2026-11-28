@@ -1,0 +1,219 @@
+=== url1
+copy ftp://ZQU1:ZQP1@10.1.1.1/x
+=== url2
+copy https://ZQU2:ZQP2@host.example.com:8443/x?y=1
+=== url3
+tftp://ZQU3@10.1.1.1
+=== url pw at
+ftp://ZQU4:ZQ@P4@10.1.1.1/x
+=== url pw slash
+ftp://ZQU5:ZQ/P5@10.1.1.1/x
+=== url pw quote
+ftp://ZQU6:"ZQP6"@10.1.1.1/x
+=== url enc
+ftp://ZQU7:ZQ%40P7@10.1.1.1/x
+=== url ipv6
+http://ZQU8:ZQP8@[2001:db8::1]/x
+=== url eof
+http://ZQU9:ZQP9@h=== url query
+https://x.example.com/api?token=ZQTOK10&user=bob&password=ZQP10
+=== url query2
+https://x.example.com/api?api_key=ZQ11&apikey=ZQ12&key=ZQ13&secret=ZQ14
+=== url ros fetch
+/tool fetch url="https://x.example.com/a" user=ZQU15 password=ZQP15
+=== url ros fetch2
+/tool fetch url="ftp://ZQU16:ZQP16@192.0.2.1/a"
+=== url sros
+file copy "ftp://ZQU17:ZQP17@192.0.2.1/a" "cf3:/a"
+=== url crlf
+ftp://ZQU18:ZQP18@h/x
+more
+=== url junos
+set system archival configuration archive-sites "ftp://ZQU19@10.1.1.1/c" password "$9$ZQ19"
+=== url junos2
+archive-sites { "scp://ZQU20@10.1.1.1:/c" password "$9$ZQ20"; }
+=== url huawei
+set transfer password cipher ZQ21
+ftp ZQU22@192.0.2.1
+=== url smtp
+smtp://ZQU23:ZQP23@mail
+=== url mongodb
+postgres+ssl://ZQU24:ZQP24@h/db
+=== pem quoted
+set security pki ca-profile x ca-identity "-----BEGIN CERTIFICATE-----
+ZQCERT25
+-----END CERTIFICATE-----"
+=== pem oneline
+-----BEGIN RSA PRIVATE KEY-----ZQKEY26-----END RSA PRIVATE KEY-----
+=== pem escaped
+key = "-----BEGIN PRIVATE KEY-----
+ZQKEY27
+-----END PRIVATE KEY-----"
+=== pem noend
+-----BEGIN PRIVATE KEY-----
+ZQKEY28
+more
+=== pem indented
+  -----BEGIN CERTIFICATE-----
+  ZQCERT29
+  -----END CERTIFICATE-----
+=== pem mismatched
+-----BEGIN PRIVATE KEY-----
+ZQKEY30
+-----END RSA PRIVATE KEY-----
+hostname x
+=== pem ros
+/certificate import file-name=x passphrase="ZQ31"
+=== pem openssh
+-----BEGIN OPENSSH PRIVATE KEY-----
+ZQKEY32
+-----END OPENSSH PRIVATE KEY-----
+=== pem lower
+-----begin private key-----
+ZQKEY33
+-----end private key-----
+=== pem spaces
+----- BEGIN PRIVATE KEY -----
+ZQKEY34
+----- END PRIVATE KEY -----
+=== pem 5dash
+-----BEGIN PRIVATE KEY-----
+ZQKEY35
+-----END PRIVATE KEY-----=== pem junos set
+set security certificates local C load-key-file /var/x
+set security certificates local C certificate "-----BEGIN CERTIFICATE-----
+ZQCERT36
+-----END CERTIFICATE-----"
+=== pem junos hier
+    local c {
+        "-----BEGIN RSA PRIVATE KEY-----
+ ## SECRET-DATA
+";
+    }
+=== ssh key
+ssh-rsa AAAAB3NzaC1yc2EZQKEY37AAAAA user@h
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIZQ38xxxxxxxxxxxxxxxxxxxxx
+=== ssh key junos
+authentication { ssh-rsa "ssh-rsa AAAAB3NzaC1yc2EZQKEY39 u@h"; ## SECRET-DATA
+}
+=== ssh key huawei
+rsa peer-public-key k
+ public-key-code begin
+ 30820109ZQ40
+ 0203010001
+ public-key-code end
+ peer-public-key end
+=== ssh key ros
+/user ssh-keys import public-key-file=x user=ZQ41
+=== cisco key pubkey
+ip ssh pubkey-chain
+ username bob
+  key-hash ssh-rsa ABCDEF0123456789ZQ42
+  key-string
+   AAAAB3NzaC1yc2EZQ43
+  exit
+=== cisco cert hex
+crypto pki certificate chain T
+ certificate self-signed 01
+  3082ZQ44 3082
+  ABCDEF
+  	quit
+=== cisco cert2
+crypto pki certificate chain T
+ certificate ca 01
+  3082ZQ45
+  ABCD
+quit
+=== cisco cert3
+crypto pki certificate chain T
+ certificate 0A1B
+  3082ZQ46
+  ABCD
+  quit
+=== cisco cert4
+crypto pki certificate chain T
+ certificate ZZZ
+  3082ZQ47
+  quit
+=== cisco cert 5
+ certificate self-signed 01 nvram:IOS-Self-Sig#1.cer
+=== xr cert
+crypto key import authentication rsa ZQ48
+=== huawei pki
+pki import-certificate ca filename ZQ49.cer
+=== junos secret split
+secret "$9$ZQ50
+  abcdef";
+=== junos 9 split
+authentication-key "$9$ZQ51-ab\n cdef";
+=== junos $9$ in text
+encrypted-password "$9$ZQ52";
+=== junos $9$ noquote
+authentication-key $9$ZQ53;
+=== junos secret 2line
+secret
+ "ZQ54";
+=== junos plain
+set system root-authentication plain-text-password-value ZQ55
+=== junos hier plain
+root-authentication {
+    plain-text-password-value ZQ56;
+}
+=== junos ssh
+set system login user x authentication ssh-rsa "ssh-rsa AAAAB3NzaC1yc2EZQ57 u@h"
+=== junos syslog
+set system syslog host 192.0.2.1 any any
+=== junos tacplus
+tacplus-server {
+    10.1.1.1 {
+        secret "$9$ZQ58"; ## SECRET-DATA
+        source-address 192.0.2.2;
+    }
+}
+=== junos ntp
+set system ntp authentication-key 1 type md5 value "$9$ZQ59"
+=== junos ntp hier
+authentication-key 1 type md5 value "$9$ZQ60";
+=== junos bfd
+authentication { algorithm keyed-md5; key-chain K; }
+key-chain K { key 1 { secret "$9$ZQ61"; start-time "2020-1-1"; } }
+=== junos ospf
+authentication { md5 1 key "$9$ZQ62"; }
+=== junos ospf set
+set protocols ospf area 0 interface ge-0/0/0 authentication md5 1 key "$9$ZQ63"
+=== junos isis
+set protocols isis interface ge-0/0/0 level 2 hello-authentication-type md5
+set protocols isis level 2 authentication-key "$9$ZQ64"
+=== junos ldp
+set protocols ldp session 192.0.2.1 authentication-key "$9$ZQ65"
+=== junos rsvp
+set protocols rsvp interface ge-0/0/0 authentication-key "$9$ZQ66"
+=== junos bgp
+set protocols bgp group G neighbor 192.0.2.1 authentication-key "$9$ZQ67"
+=== junos vrrp
+set interfaces ge-0/0/0 unit 0 family inet address 192.0.2.2/24 vrrp-group 1 authentication-key "$9$ZQ68"
+=== junos snmp v3
+set snmp v3 usm local-engine user U authentication-md5 authentication-key "$9$ZQ69"
+=== junos snmp v3b
+set snmp v3 usm local-engine user U privacy-des privacy-key "$9$ZQ70"
+=== junos snmp v3c
+set snmp v3 snmp-community COMMIDX community-name "$9$ZQ71"
+=== junos snmp v3d
+set snmp v3 vacm security-to-group security-model usm security-name ZQ72 group G
+=== junos ike
+set security ike policy P pre-shared-key ascii-text "$9$ZQ73"
+=== junos ipsec
+set security ipsec policy P proposals X
+set security ipsec vpn V manual authentication key ascii-text "$9$ZQ74"
+set security ipsec vpn V manual encryption key ascii-text "$9$ZQ75"
+=== junos dot1x
+set protocols dot1x authenticator authentication-profile-name P
+set access profile P authentication-order radius
+set access radius-server 192.0.2.1 secret "$9$ZQ76"
+=== junos wifi
+set wlan ssid x wpa-psk "ZQ77"
+=== junos ldap
+set access ldap-server 192.0.2.1 password ZQ78
+=== junos login
+set system login user x authentication encrypted-password "$6$ZQ79$abc"
+set system login user x authentication ssh-ed25519 "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIZQ80"

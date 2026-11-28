@@ -80,6 +80,14 @@ FREE_RULES: tuple[tuple[Rule, str], ...] = (
         ),
         "desc",
     ),
+    (
+        rule(
+            "call-home-identity",
+            rf"^\s*(?:phone-number|street-address|customer-id|contract-id|(?:sp-)?organization-name)"
+            rf"\s+{_REST}",
+        ),
+        "desc",
+    ),
     (rule("vlan-name", rf"^\s*name\s+{_REST}", ctx=r"^vlan\b", parent_only=True), "desc"),
     (rule("username", rf"^\s*username\s+{_USER}"), "user"),
     (rule("local-user", rf"^\s*local-user\s+{_USER}"), "user"),
@@ -214,6 +222,7 @@ QUOTED_RES = (
 FREE_TRIGGER = re.compile(
     r"descr|remark|contact|locat|header|banner|name|user|chap|building|floor|rack|region|postal"
     r"|login|motd|note|comment|supplicant|-script|=|ssh|scp|sftp|telnet|ftp|accepted|failed"
-    r"|snmp|usm|security|configure|;;;|last|nvram|configured|added|changed|removed|deleted",
+    r"|snmp|usm|security|configure|;;;|last|nvram|configured|added|changed|removed|deleted"
+    r"|phone|street|customer|contract|organi",
     re.IGNORECASE,
 )

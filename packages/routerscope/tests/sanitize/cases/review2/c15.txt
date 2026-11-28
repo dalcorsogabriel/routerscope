@@ -1,0 +1,88 @@
+=== ros section
+/ppp secret
+add name=ZQU1 password=ZQP1 profile=p service=pppoe \
+    comment="ZQC1"
+add disabled=yes name=ZQU2 password=ZQP2 \
+    remote-address=10.0.0.2
+=== ros snmp section
+/snmp community
+set [ find default=yes ] name=ZQ3
+add addresses=0.0.0.0/0 name=ZQ4 security=private authentication-password=ZQP4 \
+    encryption-password=ZQP5
+=== ros identity section
+/system identity
+set name=ZQHOST6
+=== ros user section
+/user
+add name=ZQU7 group=full password=ZQP7
+set [ find name=admin ] password=ZQP8
+=== ros hotspot
+/ip hotspot user
+add name=ZQU9 password=ZQP9 profile=p
+=== ros ipsec section
+/ip ipsec identity
+add generate-policy=port-override peer=x secret=ZQP10
+=== ros wireless section
+/interface wireless security-profiles
+add authentication-types=wpa2-psk eap-methods="" mode=dynamic-keys name=profile1 \
+    supplicant-identity="" wpa2-pre-shared-key=ZQP11
+set [ find default=yes ] supplicant-identity=MikroTik
+=== ros wifi section
+/interface wifi security
+add authentication-types=wpa2-psk,wpa3-psk name=sec1 passphrase="ZQP12 w" wps=disable
+=== ros hs
+/ip hotspot profile
+add dns-name=ZQ13.acme-isp.com.br hotspot-address=10.5.50.1 name=hsprof1
+=== ros user-manager
+/user-manager user
+add name=ZQU14 password=ZQP14 shared-users=1
+=== ros user-manager 2
+/user-manager user add customer=admin username=ZQU15 password=ZQP15
+=== ros radius section
+/radius
+add address=192.0.2.1 secret=ZQP16 service=ppp
+=== ros caps
+/caps-man security
+add authentication-types=wpa2-psk name=s passphrase=ZQP17
+/caps-man configuration
+add name=c ssid=ZQSSID18 security=s
+=== ros ovpn
+/interface ovpn-client
+add connect-to=192.0.2.1 name=o password=ZQP19 user=ZQU19
+=== ros tool
+/tool e-mail
+set password=ZQP20 user=ZQU20
+=== ros ip cloud
+/ip cloud
+set ddns-enabled=yes update-time=no
+=== ros mon
+/system logging action
+add name=r remote=192.0.2.1 target=remote
+add name=e target=email
+=== ros ssh keys
+/user ssh-keys
+add key="ssh-rsa AAAAB3NzaC1yc2EZQ21" user=x
+=== ros certificate
+/certificate
+add name=c country=BR common-name=ZQ22.acme-isp.com.br key-size=2048 organization=ZQCORP unit=ZQ
+=== ros wireguard
+/interface wireguard
+add listen-port=13231 mtu=1420 name=wg1 private-key="ZQ23="
+/interface wireguard peers
+add allowed-address=10.0.0.2/32 interface=wg1 name=peer1 public-key="ZQ24=" preshared-key="ZQ25="
+=== ros ppp
+/ppp profile
+add name=ZQ26 use-encryption=yes
+/interface pppoe-client
+add disabled=no interface=e1 name=p password=ZQP27 service-name=ZQ28 user=ZQU27
+=== ros l2tp
+/interface l2tp-server server
+set enabled=yes ipsec-secret=ZQP29 use-ipsec=yes
+=== ros ipsec secret
+/interface l2tp-server server set ipsec-secret=ZQP30
+=== ros ntp
+/system ntp client servers
+add address=pool.ntp.org
+=== ros dhcp
+/ip dhcp-server lease
+add address=10.0.0.2 client-id=1:aa:bb:cc:dd:ee:ff comment=ZQ31 mac-address=AA:BB:CC:DD:EE:FF server=s

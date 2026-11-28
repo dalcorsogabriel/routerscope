@@ -1,0 +1,157 @@
+=== show tacacs
+Tacacs+ Server            :  192.0.2.1/49
+               Socket opens:          0
+        Shared secret: ZQ1
+        Key: ZQ2
+ Server key: ZQ3
+=== show tacacs ios
+Tacacs+ Server - public  :
+              Server name: ZQSRV4
+              Server address: 192.0.2.1
+              Server key: ZQ5
+=== display hwtacacs
+ ---------------------------------------------------------------------
+ HWTACACS-server template name     : ZQTPL6
+ Primary-authentication-server     : 192.0.2.1:49:-
+ Shared-key                        : ZQ7
+ Key-Encrypted                     : ZQ8
+ Secret key                        : ZQ9
+=== show bgp neighbors
+BGP neighbor is 192.0.2.1,  remote AS 15169, external link
+  Description: ZQDESC10
+  BGP version 4, remote router ID 198.51.100.8
+  Password: ZQ11 
+  TCP MD5 authentication is enabled
+  Authentication key: ZQ12
+  Peer password: ZQ13
+=== show crypto isakmp
+ Pre-shared key: ZQ14
+ IKE PSK: ZQ15
+ Pre-shared-key: ZQ16
+ pre-shared key  :  ZQ17
+ Shared Secret: ZQ18
+=== show ipsec huawei
+  Pre-shared key: ZQ19
+  Authentication key : ZQ20
+ Local ID : ZQ21
+=== show wifi
+ Passphrase: ZQ22
+ WPA Key: ZQ23
+ PSK  ZQ24
+ WPA2-PSK: ZQ25
+ Wi-Fi password: ZQ26
+=== include
+router bgp 100 | neighbor 192.0.2.1 password ZQ27
+Router#show running-config | include password
+enable secret 5 $1$ZQ28$aa
+username x password 0 ZQ29
+Router#show run | i key
+ key-string ZQ30
+ pre-shared-key ZQ31
+ pre-shared-key address 192.0.2.1 key ZQ32
+=== lldp
+System Description: Cisco IOS Software, ZQ33 SN: ZQ34
+System Name: ZQ35.acme-isp.net.br
+Chassis id: aabb.ccdd.eeff
+=== lldp2
+Port id: Gi0/1
+Port Description: ZQ36 uplink to customer
+System Capabilities: B,R
+Management Addresses:
+    IP: 198.51.100.8
+=== inventory
+NAME: "Chassis", DESCR: "Cisco ASR 1002-X Chassis"
+PID: ASR1002-X         , VID: V07  , SN: ZQ37ABC123
+NAME: "module 0", DESCR: "x"
+PID: ASR1002-X    , VID:     , SN: ZQ38
+=== inventory2
+NAME: "Rack 0", DESCR: "x"
+PID: A9K-RSP880-SE     ,  VID: V01,  SN: ZQ39ABC4
+=== elabel
+[Slot_0]
+BarCode=ZQ40ABC123
+Item=ZQ
+Description=x
+Manufactured=2020-01-01
+BoardType=ZQ
+=== elabel2
+BarCode=2102312ZQ4
+=== huawei dis device
+Device status:
+Slot Sub  Type             Online    Power    Register     Status   Role   LPU
+ 0    -    CR5D0MPUF70A     Present   PowerOn  Registered   Normal   Master  
+ ESN: ZQ41ABC
+ Equipment ESN: 2102ZQ42
+=== ros routerboard
+       routerboard: yes
+              model: RB4011iGS+
+      serial-number: ZQ43ABC
+     firmware-type: x
+   factory-firmware: 7.5
+=== ros routerboard2
+  serial-number: ZQ44
+  current-firmware: 7.1
+=== ros license
+  software-id: ZQ45-ABCD
+  nlevel: 6
+=== junos chassis
+Hardware inventory:
+Item             Version  Part number  Serial number     Description
+Chassis                                ZQ46ABC123        MX480
+Midplane         REV 03   710-017414   ZQ47ABC           MX480 Midplane
+Routing Engine 0 REV 15   740-031116   9009ZQ48          RE-S-2000
+FPC 0                                  ZQ49A1            MPC
+  CPU            REV 10   711-045719   ABCD1234          RMPC PMB
+=== junos chassis hostname
+Hostname: ZQ50
+Model: mx480
+Junos: 20.4R3
+=== junos show version
+fpc0:
+Hostname: ZQ51
+=== sros chassis
+===============================================================================
+System Information
+===============================================================================
+System Name            : ZQ52
+System Type            : 7750 SR-12
+Chassis Serial Number  : ZQ53ABC
+Part number            : 3HE
+CLEI code              : ZQ54ABC
+Serial number          : ZQ55ABC
+Manufacture date       : 01012020
+=== sros chassis2
+Serial number          : ZQ56
+Hardware Data
+  Part number          : 3HE
+  CLEI code            : ZQ57
+  Serial number        : ZQ58
+  Manufacture date     : 
+=== ocnos ver
+Hostname: ZQ59
+Serial number: ZQ60
+Product: OcNOS
+=== cert serial
+Certificate:
+    Data:
+        Serial Number:
+            ZQ61:aa:bb:cc:dd:ee:ff
+        Issuer: CN=ZQ62-CA, O=ZQCorp
+        Subject: CN=ZQ63.acme-isp.com.br
+=== cert show
+Certificate Serial Number (hex): 0ZQ64
+Certificate Subject:  
+  Name: router.ZQ65.com
+Issuer: cn=ZQ66
+=== cisco cert
+ Certificate
+  Status: Available
+  Certificate Serial Number (hex): 04ZQ
+  Certificate Usage: General Purpose
+  Issuer: 
+    cn=ZQ67 CA
+  Subject: 
+    Name: R1
+    Serial Number: ZQ68
+    cn=ZQ69
+    serialNumber=ZQ70

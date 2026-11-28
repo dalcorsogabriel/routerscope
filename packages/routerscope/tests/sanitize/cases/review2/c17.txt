@@ -1,0 +1,74 @@
+=== xr last change
+!! Last configuration change at Tue Mar  1 11:00:00 2022 by ZQUSER1
+!
+=== xr last change 2
+!! IOS XR Configuration 7.3.2
+!! Last configuration change at Tue Mar  1 11:00:00 2022 by ZQUSER2
+=== ios last
+! Last configuration change at 11:00:00 UTC Tue Mar 1 2022 by ZQUSER3
+! NVRAM config last updated at 11:00:00 UTC Tue Mar 1 2022 by ZQUSER4
+=== junos last
+## Last commit: 2022-03-01 11:00:00 UTC by ZQUSER5
+## Last changed: 2022-03-01 11:00:00 UTC
+=== junos last2
+## Last commit: 2022-03-01 11:00:00 UTC by ZQUSER5b
+version 20.4R3;
+=== junos user commit
+user ZQUSER6 logged in
+Mar  1 11:00:00 router mgd[1234]: UI_COMMIT: User 'ZQUSER7' requested 'commit' operation
+=== log lines
+Mar  1 11:00:00 R1 sshd[12]: Accepted password for ZQUSER8 from 10.1.1.1 port 22 ssh2
+%SYS-5-CONFIG_I: Configured from console by ZQUSER9 on vty0 (10.1.1.1)
+%SEC_LOGIN-5-LOGIN_SUCCESS: Login Success [user: ZQUSER10] [Source: 10.1.1.1] [localport: 22] at 11:00:00 UTC Tue Mar 1 2022
+%AAA-6-AUTHEN: user ZQUSER11 logged in
+Mar 1 11:00:00 router login: user ZQUSER12 login failed
+=== ros log
+11:00:00 system,info,account user ZQUSER13 logged in from 10.1.1.1 via ssh
+11:00:00 system,info item added by ZQUSER14
+=== ros last
+# jan/01/2022 11:00:00 by RouterOS 7.1
+# software id = ABCD-1234
+# model = RB4011iGS+
+# serial number = ZQ15ABC
+=== ros software id
+# software id = ZQ16-EFGH
+# serial number = ZQ17XYZ
+=== huawei last
+!Software Version V800R010C10SPC200
+#
+ sysname ZQ18
+#
+!Last configuration was updated at 2022-03-01 11:00:00+00:00 by ZQUSER19
+=== huawei show users
+User-Intf Delay Type Network Address AuthenStatus AuthorcmdFlag
++ 0 CON 0 00:00:00 pass no
+Username: ZQUSER20
+=== who
+Line       User       Host(s)              Idle       Location
+*  0 con 0     ZQUSER21   idle                 00:00:00
+  2 vty 0      ZQUSER22   idle                 00:00:01 10.1.1.1
+=== show users junos
+USER     TTY      FROM              LOGIN@  IDLE WHAT
+ZQUSER23 u0       10.1.1.1          11:00AM     - -cli (cli)
+=== sros users
+User                      Type  From          Login time   Idle time
+ZQUSER24                  SSH   10.1.1.1      01JAN2022 11:00 0d 00:00:00
+=== ntp
+ntp server ZQ25.acme-isp.com.br
+ntp peer 10.1.1.1 key 1
+=== nxos
+username ZQUSER26 password 5 $5$ZQ26$abc role network-admin
+username ZQUSER27 keypair generate rsa
+username ZQUSER28 passphrase lifetime 99999 warntime 14 gracetime 3
+username ZQUSER29 sshkey ssh-rsa AAAAB3NzaC1yc2EZQ29
+=== nxos 2
+snmp-server user ZQUSER30 network-admin auth md5 0xZQ31 priv 0xZQ32 localizedkey
+snmp-server user ZQUSER33 network-admin auth sha 0x1234abcd priv aes-128 0x1234abcd localizedV2key
+=== nxos 3
+snmp-server host 192.0.2.1 use-vrf management
+snmp-server community ZQ34 group network-operator
+tacacs-server key 7 "ZQ35"
+tacacs-server host 192.0.2.1 key 7 "ZQ36" timeout 5
+radius-server key 7 "ZQ37"
+feature tacacs+
+aaa group server tacacs+ TG

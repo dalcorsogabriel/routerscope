@@ -1,0 +1,31 @@
+=== pw spaced colon
+Password : ZQ1
+=== pw spaced colon2
+Password       :  ZQ2
+=== secret spaced
+Shared secret  : ZQ3
+=== sharedkey spaced
+Shared-key : ZQ4
+=== psk spaced
+PSK : ZQ5
+=== token spaced
+Token : ZQ6
+=== community spaced
+Community : ZQ7
+=== snmp comm table
+Community name    : ZQ8
+=== tab
+Password	:	ZQ9
+=== key eq spaced
+pre-shared-key = ZQ10
+=== authkey colon
+Authentication-key : ZQ11
+=== crlf
+password ZQ12
+secret ZQ13
+=== colon no space
+password:ZQ14
+=== passwd
+passwd : ZQ15
+=== Secret key colon
+Secret key : ZQ16

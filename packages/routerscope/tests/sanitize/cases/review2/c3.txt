@@ -1,0 +1,111 @@
+=== junos snmp parent
+snmp {
+    community ZQCOMM18 {
+        authorization read-only;
+    }
+    community "ZQ18B" {
+        clients { 10.0.0.0/8; }
+    }
+    trap-group ZQTG18 { targets { 192.0.2.1; } }
+}
+=== junos set snmp
+set snmp community ZQC19 authorization read-only
+set snmp community ZQC19 clients 10.0.0.0/8
+set snmp v3 usm local-engine user ZQUSER19 authentication-sha authentication-password ZQ19
+=== xr isis
+ hello-password text ZQ121
+ hello-password hmac-md5 clear ZQ121b
+=== xr isis2
+  hello-password text encrypted ZQ121c
+  lsp-password text ZQ121d
+  lsp-password text clear ZQ121e
+=== ios isis
+ isis password ZQ122 level-1
+ domain-password ZQ123
+ area-password ZQ124
+ isis authentication key-chain K
+ isis password ZQ125
+=== ios ospf
+ area 0 authentication key-chain K
+ ip rip authentication key-chain K
+ ip rip authentication mode text
+ ip authentication key-chain eigrp 1 K
+=== ios wlc
+ security wpa psk set-key ascii 0 ZQ79
+ security wpa psk set-key ascii 8 ZQ80
+ wpa-psk ascii ZQ81
+ wireless security static-wep-key ZQ82
+=== ios-xe misc
+ ip ftp password 7 ZQ1
+ ip ftp password ZQ2
+ snmp-server enable traps
+ mac address-table static aaaa.bbbb.cccc vlan 1 interface Gi1/0/1
+ crypto pki trustpoint T
+  password ZQ3
+  enrollment url http://ZQ3HOST.acme-isp.com.br:80
+ ip http authentication local
+ ip tacacs source-interface Lo0
+ aaa authentication login default group tacacs+ local
+ tacacs-server host 192.0.2.1 key ZQ4
+ tacacs-server host 192.0.2.1 timeout 5 key 7 ZQ5
+ radius-server host 192.0.2.1 auth-port 1812 acct-port 1813 key ZQ6
+ radius-server host 192.0.2.1 key 0 ZQ7
+ radius-server key ZQ8
+ aaa new-model
+ ipv6 ospf authentication key-chain x
+ ipv6 ospf authentication ipsec spi 256 md5 ZQ9
+ ipv6 ospf authentication ipsec spi 256 sha1 ZQ10
+ ospfv3 authentication ipsec spi 256 md5 ZQ11
+ ospfv3 encryption ipsec spi 257 esp aes-cbc 128 ZQ12 sha1 ZQ13
+ crypto ikev2 keyring K
+  peer P
+   pre-shared-key ZQ14
+   pre-shared-key local ZQ15
+   pre-shared-key remote ZQ16
+   pre-shared-key hex 0x1234ZQ
+ crypto map M 10 ipsec-isakmp
+ crypto ipsec profile P
+ aaa authentication login default local-case
+ aaa user profile
+ ntp authentication-key 1 md5 ZQ17 7
+ ntp trusted-key 1
+ pppoe-client
+ bfd authentication md5 ZQ18
+ bfd authentication keyed-sha-1 key-chain K
+ ip sla
+ mpls ldp password required
+ mpls ldp neighbor 192.0.2.1 password ZQ19
+ mpls ldp neighbor 192.0.2.1 password 7 ZQ20
+ ip pim bidir-enable
+ ip igmp
+ ip msdp password peer 192.0.2.1 ZQ21
+ ip msdp password peer 192.0.2.1 7 ZQ22
+ ip wccp web-cache password ZQ23
+ ip wccp web-cache password 7 ZQ24
+ glbp 1 authentication text ZQ25
+ glbp 1 authentication md5 key-string ZQ26
+ hsrp
+ ip rip authentication key-chain K
+ ip vrf V
+ rd 1:1
+ service password-encryption
+ ppp authentication chap
+ pppoe-client dial-pool-number 1
+ vpdn-group g
+  l2tp tunnel password ZQ27
+  l2tp tunnel authentication password ZQ28
+ l2tp tunnel password 7 ZQ29
+ ip dhcp pool P
+  dns-server 192.0.2.1
+ rtr key-chain K
+ rmon
+ archive
+  log config
+  path tftp://admin:ZQ30@192.0.2.1/cfg
+ event manager applet E
+  action 1.0 cli command "enable"
+  action 2.0 cli command "ZQ31"
+  action 3.0 cli command "username x password ZQ32"
+ banner exec ^C
+ZQ33 secret text
+^C

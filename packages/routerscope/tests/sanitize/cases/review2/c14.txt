@@ -1,0 +1,62 @@
+=== sros classic user
+        user "bob"
+            password "$2y$10$ZQ1"
+            access console snmp
+            snmp
+                authentication sha 6c9d4f3b2a1e0d9c8b7a6f5e4d3c2b1a0f9e8d7c hash privacy aes-128-cfb-key 6c9d4f3b2a1e0d9c8b7a6f5e4d3c2b1a hash
+                group "g"
+            exit
+=== sros classic sha2
+                authentication sha ZQAB12 hash2 privacy aes-128-cfb-key ZQCD34 hash2
+=== sros classic md5 hex
+                authentication md5 0123456789abcdef0123456789abcdef hash privacy des-key 0123456789abcdef hash
+=== sros classic ospf
+                authentication-type message-digest
+                message-digest-key 1 md5 "ZQ1" hash2
+                authentication-key "ZQ2" hash2
+=== sros classic ldp
+                    authentication-key "ZQ3" hash2
+=== sros classic vrrp
+            authentication-key "ZQ4" hash2
+=== sros classic ntp
+        ntp
+            authentication-key 1 key "ZQ5" hash2 type message-digest
+=== sros classic comm
+        snmp
+            community "ZQ6" hash2 r version both
+            community "ZQ7" r version v2c
+=== sros classic tacplus
+        tacplus
+            timeout 5
+            server 1 address 192.0.2.1 secret "ZQ8" hash2
+=== sros classic radius
+            server 1 address 192.0.2.1 secret "ZQ9" hash2 port 1812
+=== sros classic dot1x
+            server 1 address 192.0.2.1 secret ZQ10
+=== sros classic ipsec
+            auth-keys
+=== sros classic ssh
+                public-keys
+                    rsa
+                        rsa-key 1 create
+                            key-value "AAAAB3NzaC1ZQ11"
+=== sros classic md5 bgp
+            group "G"
+                authentication-key "ZQ12" hash2
+                md5-key ZQ13
+=== sros classic snmpv3
+            usm-community "ZQ14" group "g"
+            usm-community "ZQ15" hash2 group "g"
+=== sros classic keychain
+            keychain "K" direction bi
+                bi
+                    entry 1 key "ZQ16" hash2 algorithm aes-128-cmac-96
+                    entry 1 key ZQ17 hash algorithm hmac-sha-1-96
+=== sros classic mc
+                message-digest-key 1 md5 ZQ18 hash2
+=== sros classic ptp
+            peer 192.0.2.1
+                password ZQ19 hash2
+=== sros isis
+                hello-authentication-key "ZQ20" hash2
+                authentication-key ZQ21 hash

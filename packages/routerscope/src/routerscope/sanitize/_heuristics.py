@@ -47,7 +47,8 @@ _BENIGN = _w(
     "cert certificate crl ca digit digits upper lower special character characters "
     "strength complexity continue quit exit more irreversible-cipher config-key "
     "password-encrypt terminal url usb flash key-value text set-key peer spi esp ah ipsec ipv4 "
-    "ipv6 sha-512 keyed-md5 null"
+    "ipv6 sha-512 keyed-md5 null pass-phrase complexity-check index hidden reason keychain end "
+    "begin warntime gracetime disable enable security"
 )
 _BENIGN_NUM = re.compile(r"\d{1,5}$|(?:\d{1,3}\.){3}\d{1,3}$")
 _BENIGN_NAME = re.compile(
@@ -60,16 +61,21 @@ _AFTER_VALUE = _w(
     "role privilege access group view profile service priv auth address peer level mib-view "
     "version v3 ro rw rwa na read write hash type algorithm key-chain include-tcp-options"
 )
-_NOT_SECRET = re.compile(r"[\d.:/]+$|[A-Za-z]+(?:-[A-Za-z]+)*$")
+_NOT_SECRET = re.compile(r"[\d.:/]+$|[A-Za-z]+(?:-[A-Za-z]+)*(?:-\d{1,2})?$")
 _ASSIGNED = re.compile(r"[ \t]*=")
 
 
 _TRAILING_WORDS = _w("for of is was are from to")
 
 
+_BENIGN_SUFFIX = re.compile(r"[\w-]*-(?:psk|protocol|types?|mode|method)$", re.IGNORECASE)
+
+
 def _benign(word: str) -> bool:
     return (
         word.lower() in _BENIGN
+        or not word.strip("-")
+        or _BENIGN_SUFFIX.match(word) is not None
         or word.startswith((">", "</"))
         or _BENIGN_NUM.match(word) is not None
         or _BENIGN_NAME.match(word) is not None
@@ -283,7 +289,7 @@ _SERIAL = re.compile(
     r"(?![\w-])[ \t]*[:=#]?[ \t]*(?P<v>[A-Za-z0-9][A-Za-z0-9._/-]{2,})",
     re.IGNORECASE,
 )
-_SERIAL_DONE = re.compile(r"SERIAL\d+$")
+_SERIAL_DONE = re.compile(r"(?:SERIAL|desc-)\d+$")
 
 
 def serial_numbers(text: str) -> Iterator[Hit]:
@@ -313,6 +319,9 @@ def free_text(text: str) -> Iterator[Hit]:
         value = m["v"].strip()
         if not value or _FREE_OK.match(value) or PLACEHOLDER_RE.match(value):
             continue
+        first = value.split(None, 1)[0]
+        if "=" in value and _FREE_OK.match(first):
+            continue  # RouterOS: comment=desc-1 mac-address=...
         yield "freetext", m.start("v"), value, "heuristic: description/comment/location/contact"
     for b in _BANNER.finditer(text):
         body = b["body"].strip()
