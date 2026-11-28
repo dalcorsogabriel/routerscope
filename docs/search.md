@@ -21,7 +21,7 @@ lines = context(store, result.hits[0], before=3, after=3)
 |---|---|
 | `word` | the line contains `word` (case-insensitive substring; all words must occur) |
 | `"two words"` | the line contains the phrase; inside quotes `\"` is a quote and `\\` a backslash |
-| `-word`, `-"a phrase"` | the line must **not** contain it (a lone `-` is plain text) |
+| `-word`, `-"a phrase"` | the line must **not** contain it (a lone `-` is plain text). Only words and phrases can be negated: `-vendor:ios`, `-device:R1`, `-kind:config` and the like are a `QueryError`; write `-"vendor:ios"` to exclude that text |
 | `ip:192.0.2.0/24` | lines naming an address or prefix **inside** it (equal included); host, CIDR, IPv6 and `ip mask` (quoted) are accepted |
 | `covers:192.0.2.9` | lines naming a prefix that **contains** it (`192.0.2.0/24`, `0.0.0.0/0`, ...) |
 | `overlaps:192.0.2.0/24` | either of the above |
@@ -33,12 +33,14 @@ lines = context(store, result.hits[0], before=3, after=3)
 | `vendor:vrp` | snapshots of that vendor (aliases below) |
 | `cmd:"show ip bgp"` | command-output snapshots whose command **starts with** this text (case-insensitive) |
 | `kind:config` | `config`, `output` (command output) or `session` |
-| `since:7d`, `until:2026-01-31` | by capture time, UTC, inclusive; see below |
+| `since:7d`, `until:2026-01-31` | by capture time, UTC, inclusive; see below (`since` later than `until` is an error) |
 | `history:yes` | search every stored snapshot, not only the latest (default `no`) |
 
 Keys are case-insensitive; `interface:`, `host:` and `command:` are accepted for `iface:`, `device:` and `cmd:`. A filter value with spaces is quoted: `cmd:"show ip bgp"`.
 
 **Anything else stays text.** Only the keys above are filters, so `http://example.test`, `vrf:BLUE` and `description:foo` are searched as words. A bare IP address, prefix or MAC (`2001:db8::1`, `192.0.2.0/24`, `aabb.cc00.1122`) is searched as one, with the same typed matching as `ip:` and `mac:`; put it in quotes to search it as text. A negated address (`-192.0.2.1`) is text, so it also excludes `192.0.2.10`.
+
+IPv4-mapped IPv6 addresses (`::ffff:192.0.2.1`) are IPv6 and never match an IPv4 search.
 
 A query needs at least one positive condition (a word, `ip:`, `mac:`, `asn:`, `community:` or `iface:`); `device:PE1` alone is a syntax error because it does not say what to look for. Errors are `QueryError` with `message` and the character `position` of the offending token; the parser raises nothing else for any input (it is fuzzed with Hypothesis). A query is limited to 4096 characters and 40 terms and filters.
 
@@ -65,20 +67,22 @@ A query needs at least one positive condition (a word, `ip:`, `mac:`, `asn:`, `c
 * **Latest snapshot only.** The default searches the newest snapshot of each *(device, kind, command)*, i.e. what is configured and what was last shown *now*. Searching every historical copy returns the same line once per stored version, which buries the answer. `history:yes` (or `history=True` on a `Query`) searches all of them; hits are still newest first, so the current state comes first.
 * **`until:` is time travel.** With `until:` the "latest" snapshot is the newest one at or before that instant (the state as of then). `since:` then keeps only those captured after the bound, so `since:7d` means "latest snapshots taken in the last 7 days". Use `history:yes` to look at every snapshot inside a window.
 * **One line, all conditions.** `neighbor ip:192.0.2.0/24 asn:64501` finds the line `neighbor 192.0.2.2 remote-as 64501`, not a config that merely mentions both somewhere.
-* **Identical content is stored once.** Two devices whose latest `show` output is byte-identical share one stored text; a hit reports the newest observation of it.
-* **Terms shorter than 3 characters are not indexed.** `ge` alone is a bounded scan over line text; add another condition (`device:`, a longer word) to keep it fast. Text matching is case-insensitive; IP, MAC, ASN, community and interface conditions use the typed index, which is conservative (an ASN is only recognised after a BGP keyword such as `remote-as`, a community only on a line that mentions `community`; plain words cover the rest).
+* **Identical content shows only its newest observation.** Content is stored once. If two devices (or two points in time) have byte-identical text, a hit names only the newest observation of it, so the other device does **not** appear in the results for that line. This matters for `show` outputs and short configs that happen to be equal; it is a known limitation of the storage model.
+* **Terms shorter than 3 characters are not indexed.** `ge` alone is a scan over line text; add another condition (`device:`, a longer word) to keep it fast. Text matching is case-insensitive with the same per-character folding as the FTS5 trigram index for every term and exclusion, whatever the length (`é` matches `É`, `ß` does not match `ss`); IP, MAC, ASN, community and interface conditions use the typed index, which is conservative (an ASN is only recognised after a BGP keyword such as `remote-as`, a community only on a line that mentions `community`; plain words cover the rest).
 
 ## Results
 
-`search(store, query, *, limit=50, offset=0, now=None)` returns a `SearchResult` (`hits`, `has_more`, `next_offset`, the parsed `query`). `limit` is 1..1000. There is no total count: computing it would cost as much as the whole search; use `has_more`/`next_offset` to page.
+`search(store, query, *, limit=50, offset=0, now=None)` returns a `SearchResult` (`hits`, `has_more`, `next_offset`, the parsed `query`). `limit` is 1..1000 and `offset` 0..10000 (a deeper page is a `ValueError`; narrow the query instead); arguments of the wrong type raise `TypeError`. There is no total count: computing it would cost as much as the whole search; use `has_more`/`next_offset` to page.
 
-Each `SearchHit` has `snapshot_id`, `hostname`, `vendor`, `kind`, `command`, `captured_at`, `line_no` (1-based), `text` and `spans`: sorted, non-overlapping `Span(start, end, kind)` ranges of `text` to highlight (`kind` is `text`, `ip`, `mac`, `asn`, `community` or `interface`). Hits are newest snapshot first, then line number, with no duplicates. `context(store, hit, before=3, after=3)` returns the surrounding `ContextLine(line_no, text, is_hit)` rows.
+Each `SearchHit` has `snapshot_id`, `hostname`, `vendor`, `kind`, `command`, `captured_at`, `line_no` (1-based), `text` and `spans`: sorted, non-overlapping `Span(start, end, kind)` ranges of `text` to highlight (`kind` is `text`, `ip`, `mac`, `asn`, `community` or `interface`). Offsets are Python code-point indexes (slice the `text` string; convert for UTF-8 byte or UTF-16 consumers). Lines over 2000 characters get no spans. Interface spans are the names the indexer extracted, so every `iface:` hit is highlighted. Hits are newest snapshot first, then line number, with no duplicates. `context(store, hit, before=3, after=3)` returns the surrounding `ContextLine(line_no, text, is_hit)` rows.
+
+**Time limit.** `search(..., timeout=5.0)` interrupts a query that runs longer (SQLite progress handler) and raises `SearchTimeoutError` (a `QueryError`; `None` disables the limit), so no query can hold the store lock indefinitely.
 
 Free text is always handed to SQLite FTS5 as quoted literals and typed values as bound parameters, so no query text can change the SQL.
 
 ## How it runs
 
-`Store.search_lines` applies all conditions to one line. A query whose most selective index has at most 2000 rows is read from that index and sorted. A broader one walks the qualifying snapshots newest first, looks for matching lines a few snapshots at a time and stops when the page is full, so a common word costs a few snapshots rather than every match. Both give the same answer (the tests run every case through both). Containing prefixes (`covers:`) are found with one exact lookup per possible prefix length instead of a range scan.
+`Store.search_lines` applies all conditions to one line. A query whose most selective index has at most 2000 rows is read from that index and sorted. A broader one walks the qualifying snapshots newest first, looks for matching lines a few snapshots at a time and stops when the page is full, so a common word costs a few snapshots rather than every match. Both give the same answer (the tests run every case through both). Per-line probes of other conditions go through the `(content_id, line_no)` indexes, which tests check with `EXPLAIN QUERY PLAN`. Containing prefixes (`covers:`) are found with one exact lookup per possible prefix length instead of a range scan.
 
 ## Performance
 
