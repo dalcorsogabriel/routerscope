@@ -86,12 +86,15 @@ Free text is always handed to SQLite FTS5 as quoted literals and typed values as
 
 ## Performance
 
-Target for v0.1: p95 < 100 ms on the "1 GB benchmark index". `benchmarks/search_bench.py` generates a synthetic corpus (see `benchmarks/README.md`) and times 21 query types, 100 runs each, through `search()` with a warm page cache.
+Target for v0.1: p95 < 100 ms on the "1 GB benchmark index". `benchmarks/search_bench.py` generates a synthetic corpus (see `benchmarks/README.md`) and times 29 query types (single filters, combinations such as `ip:` + `mac:`, and empty or missing intersections), 100 runs each, through `search()` with a warm page cache.
 
-**Measured so far (not yet at 1 GB):** 100 MB of raw text (5,853 snapshots, about 2.95 million lines, 1.27 million address rows; 1.5 GB database file), Windows 11, 12-core Intel laptop CPU, Python 3.12, SQLite 3.53.1, a machine that was busy with other work at the time (runs vary by about 30%).
+**Measured so far (not at 1 GB):** 100 MB of raw text (5,853 snapshots, about 2.95 million lines, 1.27 million address rows; 1.5 GB database file), Windows 11, 12-core Intel laptop CPU, Python 3.12, SQLite 3.53.1.
 
-| | p50 | p95 | p99 |
-|---|---|---|---|
-| whole mix (2,100 queries), 3 runs | 8-16 ms | 72-106 ms | 105-120 ms |
+| | p50 | p95 | p99 | max |
+|---|---|---|---|---|
+| whole mix (2,900 queries) | 7.7 ms | 37 ms | 61 ms | 88 ms |
+| slowest types by p95: `ip:` host / bare address | 38 ms | 69 ms | 84 ms | 84 ms |
+| `ip:` prefix + `ip:` host | 24 ms | 66 ms | 88 ms | 88 ms |
+| `ip:` + `asn:` | 24 ms | 48 ms | 59 ms | 59 ms |
 
-Most query types (rare or common words, phrases, `ip:` prefixes, `covers:`, `asn:`, `community:`, `iface:`, filters) have p95 below 40 ms. **Not met:** a single host address that appears in a few lines of nearly every snapshot (`ip:203.0.113.33`, or the bare address) has p95 of about 120-140 ms (p50 about 60 ms) and `mac:` about 25-85 ms: the synthetic corpus draws every address from only 759 addresses, so these queries touch most snapshots. The mix p95 therefore sits close to the target and crossed it in one of three runs. The corpus is 10x smaller than the target size; the 1 GB run (a 15 GB database, hours to generate through the normal import path) has not been done. Treat these numbers as a first measurement, not a pass.
+Every type has p95 below 70 ms in this run. Earlier runs of the same corpus on a busier machine varied by about 30% (mix p95 72-106 ms before the combined-condition and prefix-range fixes), so treat the numbers as indicative. The corpus is 10x smaller than the target size and draws every address from only 759 addresses (so address queries touch most snapshots); the 1 GB run (a 15 GB database, hours to generate through the normal import path) has not been done. Treat these numbers as a first measurement at 100 MB, not as a pass at 1 GB.
