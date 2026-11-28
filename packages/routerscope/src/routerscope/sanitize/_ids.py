@@ -17,6 +17,8 @@ SERIAL_RE = re.compile(
     r")" + _VALUE,
     re.IGNORECASE,
 )
+_LABEL_ONLY = re.compile(r"^\s*(?:certificate\s+)?serial number(?:\s*\([^)]*\))?\s*:\s*$", re.I)
+_HEX_VALUE = re.compile(r"^\s*(?P<v>[0-9A-Za-z][0-9A-Za-z:]{5,})\s*$")
 _SERIAL_HEADER = re.compile(r"^\s*Item\s+.*\bSerial number\b", re.IGNORECASE)
 _JUNOS_ITEM = re.compile(
     r"^\s*(?:Chassis|Midplane|FPC|PIC|MIC|Routing Engine|CB|Power Supply|PEM|PSM|Fan Tray|FPM"
@@ -42,10 +44,18 @@ ISIS_NET_RE = re.compile(
 def iter_serial_spans(lines: list[tuple[int, str]]) -> Iterator[tuple[int, int, str]]:
     """Yield ``(start, end, value)`` for serial numbers. ``lines`` is ``(offset, body)``."""
     in_table = False
+    label_only = False  # "Serial Number:" alone on a line: the value is on the next one
     for off, body in lines:
         if not body.strip():
             in_table = False
             continue
+        if label_only:
+            label_only = False
+            if (hm := _HEX_VALUE.match(body)) is not None:
+                yield off + hm.start("v"), off + hm.end("v"), hm.group("v")
+                continue
+        if _LABEL_ONLY.match(body):
+            label_only = True
         for m in SERIAL_RE.finditer(body):
             yield off + m.start("v"), off + m.end("v"), m.group("v")
         if _SERIAL_HEADER.match(body):

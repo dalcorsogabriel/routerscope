@@ -329,7 +329,7 @@ def _redact_line(line: Line, vendor: str | None) -> str:
 # A table whose last column holds secrets ("Keyring  Hostname/Address  Preshared Key"): at least
 # three columns separated by two or more blanks, so a prose line ending in "password" is no header.
 _SECRET_TABLE = re.compile(
-    r"^\s*\S+(?:[ \t]{2,}\S.*?){2,}[ \t]{2,}(?:pre-?shared[ -]key|shared[ -]secret|password"
+    r"^\s*\S+(?:[ \t]{2,}\S.*?)+[ \t]{2,}(?:pre-?shared[ -]key|shared[ -]secret|password"
     r"|secret|key)[ \t]*$",
     re.IGNORECASE,
 )
@@ -338,13 +338,16 @@ _SECRET_TABLE = re.compile(
 def _table_secret_spans(text: str) -> Iterator[SecretSpan]:
     """Yield the last value of every row under a secret-column table header."""
     in_table = False
+    blanks = 0  # one blank line may separate the header from the rows
     for line in split_lines(text):
         body = line.body
         if not body.strip():
-            in_table = False
+            blanks += 1
+            in_table = in_table and blanks < 2
         elif _SECRET_TABLE.match(body):
-            in_table = True
+            in_table, blanks = True, 0
         elif in_table and body.strip("-= \t"):
+            blanks = 0
             m = re.search(r"\S+(?=\s*$)", body)
             if m is not None and not is_placeholder(m.group()) and body.split()[0] != m.group():
                 yield SecretSpan(

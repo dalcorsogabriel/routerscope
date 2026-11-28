@@ -64,9 +64,13 @@ _NOT_SECRET = re.compile(r"[\d.:/]+$|[A-Za-z]+(?:-[A-Za-z]+)*$")
 _ASSIGNED = re.compile(r"[ \t]*=")
 
 
+_TRAILING_WORDS = _w("for of is was are from to")
+
+
 def _benign(word: str) -> bool:
     return (
         word.lower() in _BENIGN
+        or word.startswith((">", "</"))
         or _BENIGN_NUM.match(word) is not None
         or _BENIGN_NAME.match(word) is not None
         or len(word) < 3
@@ -97,6 +101,10 @@ def _judge(rest: str) -> tuple[re.Match[str], str] | None:
             return None
         if _ASSIGNED.match(rest, tok.end()) and i > 0:
             return None  # "secret add name=x": the next key=value pair, not a value
+        if i == 0 and word.lower() in _TRAILING_WORDS:
+            return None  # prose: "Accepted password for alice from ..."
+        if word.startswith(">") and (inner := word[1:].split("<", 1)[0]):
+            word = inner  # XML: <authentication-key>VALUE</authentication-key>
         if _benign(word):
             continue
         return tok, word
@@ -312,8 +320,84 @@ def free_text(text: str) -> Iterator[Hit]:
             yield "freetext", b.start("body"), body, "heuristic: banner text"
 
 
+# ------------------------------------------------------------------------- user names, engine IDs
+
+_USER_DONE = re.compile(r"""["']?(?:user\d+|<redacted>)["']?[;,]?$""")
+_USER_CONTEXTS = (
+    # "... by alice" in configuration preambles and log lines
+    re.compile(
+        r"(?:last\s+(?:configuration|commit|changed)|nvram\s+config\s+last|configured\s+from)"
+        r"[^\r\n]*?\sby\s+(?P<v>[^\s,;()'\"]+)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"(?<![\w-])user\s+'(?P<v>[^'\r\n]+)'", re.IGNORECASE),
+    re.compile(r"\[user:\s*(?P<v>[^\]\s]+)", re.IGNORECASE),
+    re.compile(
+        r"^[ \t]*(?:\w+[ \t]+)?(?:user[ ]?name|login)[ \t]*:[ \t]*(?P<v>[^\s:]+)[ \t]*$",
+        re.IGNORECASE | re.MULTILINE,
+    ),
+    re.compile(r"(?<![\w-])ssh\b[^\r\n|;]*?\s-l\s+(?P<v>\S+)", re.IGNORECASE),
+    re.compile(r"(?<![\w-])(?:ssh|scp|sftp)\b[^\r\n|;]*?\s(?P<v>[\w.-]+)@(?=\S)", re.IGNORECASE),
+    re.compile(r"(?:accepted|failed)\s+\S+\s+for\s+(?:invalid\s+user\s+)?(?P<v>\S+)\s+from", re.I),
+    re.compile(r"(?<![\w-])snmp-server\s+user\s+(?P<v>\S+)", re.IGNORECASE),
+    re.compile(r"(?<![\w-])usm-user\s+v3\s+(?P<v>\S+)", re.IGNORECASE),
+    re.compile(r"(?<![\w-])security-name\s+(?P<v>[^\s;{]+)", re.IGNORECASE),
+    re.compile(
+        r"^[ \t]*(?:username|local-user)[ \t]+(?P<v>[^\s;{]+)", re.IGNORECASE | re.MULTILINE
+    ),
+    re.compile(r"^[ \t]*user[ \t]+name[ \t]*:[ \t]*(?P<v>\S+)", re.IGNORECASE | re.MULTILINE),
+)
+
+
+def user_names(text: str) -> Iterator[Hit]:
+    """User names in preambles, logs, prompts, ssh commands and account/SNMPv3 statements."""
+    for rx in _USER_CONTEXTS:
+        for m in rx.finditer(text):
+            value = m["v"]
+            if _USER_DONE.match(value) or PLACEHOLDER_RE.match(value) or "<redacted>" in value:
+                continue
+            yield "username", m.start("v"), value, "heuristic: user name"
+
+
+_ENGINE_ID = re.compile(
+    r"engine[- ]?id(?:\s*[:=]\s*|\s+)(?:local\s+|remote\s+\S+\s+)?(?:0x)?(?P<v>[0-9A-Fa-f]{16,})",
+    re.IGNORECASE,
+)
+_BARCODE = re.compile(r"(?<![\w-])barcode\s*[:=]\s*(?P<v>[A-Za-z0-9][\w./-]{2,})", re.IGNORECASE)
+
+
+def device_ids(text: str) -> Iterator[Hit]:
+    """SNMP engine IDs (long enough to hold a MAC or serial) and Huawei BarCode values."""
+    for m in _ENGINE_ID.finditer(text):
+        yield "engineid", m.start("v"), m["v"], "heuristic: SNMP engine ID"
+    for m in _BARCODE.finditer(text):
+        if not _SERIAL_DONE.match(m["v"]) and not PLACEHOLDER_RE.match(m["v"]):
+            yield "serial", m.start("v"), m["v"], "heuristic: BarCode"
+
+
+_MESSAGE = re.compile(
+    r"(?<![\w-])(?:message|announcement|motd[ \t]+text|pre-login-message(?:[ \t]+message)?)"
+    r"[ \t]+(?P<v>\"(?:[^\"\\]|\\.)*\"|[^\s;{}\"]+)(?=[ \t]*(?:;|\r?$|[ \t]name\b))",
+    re.IGNORECASE | re.DOTALL | re.MULTILINE,
+)
+_ROS_COMMENT = re.compile(r"(?:^|(?<=\s));;;[ \t]*(?P<v>\S.*?)[ \t]*$", re.MULTILINE)
+
+
+def message_text(text: str) -> Iterator[Hit]:
+    """Junos message/announcement, SR OS motd and RouterOS ``;;;`` comments."""
+    for rx in (_MESSAGE, _ROS_COMMENT):
+        for m in rx.finditer(text):
+            value = m["v"].strip()
+            if _FREE_OK.match(value) or PLACEHOLDER_RE.match(value) or value in {'""', "''"}:
+                continue
+            yield "freetext", m.start("v"), value, "heuristic: message/comment text"
+
+
 def all_hits(text: str) -> Iterator[Hit]:
     yield from secret_keywords(text)
+    yield from user_names(text)
+    yield from device_ids(text)
+    yield from message_text(text)
     yield from url_credentials(text)
     yield from domain_names(text)
     yield from mac_addresses(text)

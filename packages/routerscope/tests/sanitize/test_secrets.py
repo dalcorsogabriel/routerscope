@@ -202,7 +202,8 @@ def test_redaction(vendor: str | None, line: str, expected: str) -> None:
     out = redact_secrets(line, vendor)
     assert out == expected
     assert redact_secrets(out, vendor) == out  # idempotent
-    assert scan(out) == []
+    # user names are pseudonymized by the sanitizer, not by redact_secrets
+    assert [f for f in scan(out) if f.kind != "username"] == []
 
 
 @pytest.mark.parametrize(
