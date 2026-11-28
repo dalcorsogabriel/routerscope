@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -215,3 +216,17 @@ def test_watch_reports_plugin_errors_but_continues(
     result = rs("watch", str(folder), "--once")
     assert result.exit_code == 0
     assert "plugin x failed" in result.stderr
+
+
+def test_every_golden_config_imports_with_vendor_and_hostname(rs: Any, tmp_path: Path) -> None:
+    configs = Path(__file__).resolve().parents[1] / "data" / "configs"
+    folder = tmp_path / "golden"
+    folder.mkdir()
+    for path in configs.glob("*/*.cfg"):
+        shutil.copy(path, folder / f"{path.parent.name}-{path.name}")
+    result = rs("import", str(folder))
+    assert result.exit_code == 0, result.stderr
+    assert "skipped" not in result.stderr
+    devices = rs.json("devices")["devices"]
+    assert all(d["hostname"] and d["vendor"] for d in devices), devices
+    assert sum(d["snapshots"] for d in devices) == len(list(configs.glob("*/*.cfg")))
