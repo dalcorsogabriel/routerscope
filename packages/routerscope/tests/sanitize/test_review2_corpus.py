@@ -163,7 +163,7 @@ def test_every_rule_declares_its_stems() -> None:
 
 def test_rule_stems_never_change_a_result(monkeypatch: pytest.MonkeyPatch) -> None:
     lines = [ln for _, _, body in SECTIONS for ln in body.splitlines()]
-    for f in sorted((Path(__file__).parent / "cases").glob("secrets_*.txt")):
+    for f in sorted((Path(__file__).parent / "cases").glob("credential_forms_*.txt")):
         lines += f.read_text(encoding="utf-8").splitlines()
     expected = [redaction.redact_secrets(ln) for ln in lines]
     monkeypatch.setattr(redaction, "_RULE_STEMS", {})

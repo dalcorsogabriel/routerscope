@@ -22,7 +22,7 @@ CONTEXT_ONLY = {"community SECRETJCOMM { authorization read-only; }", "community
 
 def _case_lines() -> list[tuple[str, str]]:
     out = []
-    for f in sorted(CASES.glob("secrets_*.txt")):
+    for f in sorted(CASES.glob("credential_forms_*.txt")):
         for ln in f.read_text(encoding="utf-8").splitlines():
             if ln.strip() and not ln.startswith("#") and ln.strip() not in CONTEXT_ONLY:
                 out.append((f.stem, ln))
@@ -44,7 +44,7 @@ def test_no_secret_survives(name: str, line: str) -> None:
 
 
 def test_whole_documents_are_clean_and_stable() -> None:
-    for f in sorted(CASES.glob("secrets_*.txt")):
+    for f in sorted(CASES.glob("credential_forms_*.txt")):
         text = f.read_text(encoding="utf-8")
         out = Sanitizer().sanitize(text)
         assert Sanitizer().sanitize(out) == out

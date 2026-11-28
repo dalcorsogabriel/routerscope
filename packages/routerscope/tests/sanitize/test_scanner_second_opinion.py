@@ -68,7 +68,7 @@ def test_second_opinion_accepts_sanitized_text(clean: str) -> None:
 
 def test_every_regression_case_scans_clean_after_sanitizing_and_dirty_before() -> None:
     skipped = {"SECRETJCOMM", "SECRETJCOMM2"}  # Junos community outside an snmp block
-    for f in sorted(CASES.glob("secrets_*.txt")):
+    for f in sorted(CASES.glob("credential_forms_*.txt")):
         text = f.read_text(encoding="utf-8")
         out = Sanitizer().sanitize(text)
         rest = [x for x in scan(out) if not (skipped & set(re.findall(r"SECRET\w+", x.text)))]
