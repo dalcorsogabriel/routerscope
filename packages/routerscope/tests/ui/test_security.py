@@ -192,6 +192,7 @@ def test_static_files_are_served_with_script_mime(client: TestClient) -> None:
     assert hashlib.sha256(js.content).hexdigest() == HTMX_SHA256
     assert client.get("/static/app.js").headers["content-type"].startswith("text/javascript")
     assert client.get("/static/app.css").headers["content-type"].startswith("text/css")
+    assert client.get("/static/favicon.svg").headers["content-type"].startswith("image/svg+xml")
     assert client.get("/static/missing.js").status_code == 404
     assert client.get("/static/../ui/server.py").status_code in (404, 400)
 
