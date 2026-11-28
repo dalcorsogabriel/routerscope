@@ -45,7 +45,7 @@ from routerscope.sanitize._addr import (
 )
 from routerscope.sanitize._asn import is_public_asn, iter_asn_spans
 from routerscope.sanitize._domains import iter_fqdns
-from routerscope.sanitize._free import BANNER_RE, FREE_RULES
+from routerscope.sanitize._free import BLOCK_RES, FREE_RULES, FREE_TRIGGER, QUOTED_RES
 from routerscope.sanitize._ids import (
     ISIS_NET_RE,
     MAC_BARE_RE,
@@ -56,6 +56,7 @@ from routerscope.sanitize._ids import (
 )
 from routerscope.sanitize._lines import Rule, apply_edits, rule, split_lines
 from routerscope.sanitize._names import Namer
+from routerscope.sanitize._tables import iter_table_names
 from routerscope.sanitize.redaction import redact_secrets
 
 EMAIL_RE = re.compile(r"(?<![\w.%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
@@ -74,6 +75,10 @@ _HOST_RULES: tuple[Rule, ...] = (
         rf"^\s*(?:system name|host ?name|device name|local system name)\s*[:=]\s*{_NAME}",
     ),
     rule("uptime", r"^(?P<v>[A-Za-z0-9][\w.-]*)\s+uptime\s+is\b"),
+    # RouterOS "/ip neighbor print": identity="X"
+    rule("ros-neighbor-identity", r'(?<![\w.-])identity=(?P<v>"[^"]*"|[^\s"]+)'),
+    # IS-IS "Name: X" under a peer/adjacency display (Huawei)
+    rule("isis-name", rf"^\s*Name\s*:\s*{_NAME}", ctx=r"isis|is-is"),
     rule("sros-name", rf"^\s*name\s+{_NAME}", ctx=r"^system\b", parent_only=True),
     rule(
         "ros-identity",
@@ -103,6 +108,11 @@ _CDP_HEADER = re.compile(r"^\s*Device ID\b.*\b(?:Local Intf|Interface|Port)", re
 _CDP_KV = re.compile(r"^\s*Device ID\s*:\s*(?P<v>[^\s,]+)", re.IGNORECASE)
 _CDP_ROW = re.compile(r"^(?P<v>\S+)\s+[A-Za-z][A-Za-z-]*\d[\w/.:-]*\s+\d+\s")
 _DONE_FQDN = re.compile(r"host(\d+)\.example\.net", re.IGNORECASE)
+
+
+def _is_delimiter(value: str) -> bool:
+    """A lone punctuation character is a banner delimiter, never free text."""
+    return len(value) == 1 and not value.isalnum()
 
 
 def _unquote(value: str) -> str:
@@ -220,15 +230,25 @@ class Sanitizer:
 
     def _free_text(self, docs: list[str]) -> list[str]:
         for text in docs:  # reserve names that are already pseudonyms
-            for m in BANNER_RE.finditer(text):
-                self._descs.reserve(m["body"].strip())
-            for line in split_lines(text):
+            for rx in BLOCK_RES:
+                for m in rx.finditer(text):
+                    self._descs.reserve(m["body"].strip())
+            for rx in QUOTED_RES:
+                for m in rx.finditer(text):
+                    self._descs.reserve(_unquote(m["v"]))
+            lines = list(split_lines(text))
+            for line in lines:
+                if not FREE_TRIGGER.search(line.body):
+                    continue
                 for r, kind in FREE_RULES:
                     if r.applies(line, None):
                         for m in r.pattern.finditer(line.body):
                             (self._descs if kind == "desc" else self._users).reserve(
                                 _unquote(m.group("v"))
                             )
+            for span in iter_table_names(lines):
+                if span.kind == "user":
+                    self._users.reserve(span.value)
         return [self._free_text_one(t) for t in docs]
 
     def _free_text_one(self, text: str) -> str:
@@ -239,9 +259,24 @@ class Sanitizer:
                 return m.group(0)
             return m["head"] + m["d"] + _swap_block(body, self._descs.get(stripped)) + m["end"]
 
-        text = BANNER_RE.sub(banner, text)
+        def quoted(m: re.Match[str]) -> str:
+            raw = m["v"]
+            value = _unquote(raw)
+            if not value.strip() or self._descs.is_done(value):
+                return m.group(0)
+            return (
+                m["head"] + _requote(raw, self._descs.get(value)) + m.string[m.end("v") : m.end()]
+            )
+
+        for rx in BLOCK_RES:
+            text = rx.sub(banner, text)
+        for rx in QUOTED_RES:
+            text = rx.sub(quoted, text)
         edits: list[tuple[int, int, str]] = []
-        for line in split_lines(text):
+        lines = list(split_lines(text))
+        for line in lines:
+            if not FREE_TRIGGER.search(line.body):
+                continue
             for r, kind in FREE_RULES:
                 if not r.applies(line, None):
                     continue
@@ -249,7 +284,7 @@ class Sanitizer:
                 for m in r.pattern.finditer(line.body):
                     raw = m.group("v")
                     value = _unquote(raw)
-                    if not value.strip() or namer.is_done(value):
+                    if not value.strip() or namer.is_done(value) or _is_delimiter(value):
                         continue
                     edits.append(
                         (
@@ -258,6 +293,9 @@ class Sanitizer:
                             _requote(raw, namer.get(value)),
                         )
                     )
+        for span in iter_table_names(lines):
+            if span.kind == "user" and not self._users.is_done(span.value):
+                edits.append((span.start, span.end, self._users.get(span.value)))
         return apply_edits(text, edits)
 
     # ------------------------------------------------------------------ hostnames
@@ -310,6 +348,14 @@ class Sanitizer:
                     key = name.split(".")[0]
                     known.add(key)
                     spans.append((line.start + m.start("v"), line.start + m.end("v"), key, True))
+        for nspan in iter_table_names(lines):  # neighbor names in "show" tables
+            if (
+                nspan.kind == "host"
+                and nspan.value.lower() not in _GENERIC_NAMES
+                and not self._hosts.is_done(nspan.value)
+                and not _DONE_FQDN.fullmatch(nspan.value + ".example.net")
+            ):
+                spans.append((nspan.start, nspan.end, nspan.value, False))
         for line in lines:
             found = detect_prompt(line.body, known_hostnames=known or None) if line.body else None
             if found is None or not found[0].hostname or found[0].hostname == "redacted":

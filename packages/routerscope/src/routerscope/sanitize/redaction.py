@@ -38,7 +38,7 @@ _SKIP = rf"(?:(?:{_TYPES}):?\s+){{0,6}}+"
 _DENY = (
     r"(?!(?:is|are|was|set|has|not|can|will|required|configured|none|disabled|enabled|prompt"
     r"|policy|encryption|recovery|address|hostname|min-length|max-length|lifetime|aging|add|print"
-    r"|remove|edit|find|export|enable|disable"
+    r"|remove|edit|find|export|enable|disable|for|of|with|from|and|or|to"
     r"|history|attempts|retries|key-string|key-chain|keychain|config-key|peer)(?:\s|$|;))(?![{}])(?!\"\")"
 )
 _COMM_SKIP = r"(?:(?:read|write|complex|cipher|simple|irreversible-cipher)\s+){0,3}+"
@@ -118,6 +118,22 @@ RULES: tuple[Rule, ...] = (
         r"(?P<v>\"[^\"]+\"|'[^']+'|[^\s,;{}\"']+)",
     ),
     rule("hash", r"(?P<v>\$(?:[0-9][a-z]?|y)\$[^\s\"';]{3,})"),
+    # Junos "| display xml" and "| display json"
+    rule(
+        "xml-secret",
+        r"<(?P<tag>(?:[\w-]*password[\w-]*|[\w-]*-key|[\w-]*secret[\w-]*|ascii-text|hexadecimal"
+        r"|[\w-]*passphrase[\w-]*|read-community|write-community))>(?P<v>[^<>]+)</(?P=tag)>",
+    ),
+    rule("xml-community", r"<community>\s*<name>(?P<v>[^<>]+)</name>"),
+    rule(
+        "json-secret",
+        r"\"(?:[\w-]*password[\w-]*|[\w-]*-key|key|[\w-]*secret[\w-]*|[\w-]*passphrase[\w-]*"
+        r"|ascii-text|hexadecimal|token)\"\s*:\s*\"(?P<v>[^\"\r\n]+)\"",
+    ),
+    rule(
+        "json-community",
+        r"\"community\"\s*:\s*\[?\s*\{\s*\"name\"\s*:\s*\"(?P<v>[^\"\r\n]+)\"",
+    ),
     rule(
         "snmp-community",
         rf"(?<![\w-])snmp[\w-]*\s+community\s+{_COMM_SKIP}(?![{{}}]){_V}",
@@ -134,7 +150,7 @@ RULES: tuple[Rule, ...] = (
     rule(
         "community-flat",
         r"(?<![\w-])(?:usm-)?community\s+(?P<v>\"[^\"]*\")"
-        r"(?=\s+hash2?\b|\s+(?:r|rw|rwa|na)\b|\s+group\b|\s*\{\s*access-permissions)",
+        r"(?=\s+hash2?\b|\s+(?:r|rw|rwa|na)\b|\s+group\b|\s*\{\s*(?:access-permissions|$))",
     ),
     rule(
         "ros-snmp-name",
@@ -168,7 +184,7 @@ RULES: tuple[Rule, ...] = (
     rule("key-label", rf"(?<![\w-])key(?:\s+(?:local|remote))?[ \t]*:[ \t]*{_DENY}{_V}"),
     rule(
         "community-label",
-        r"(?<![\w-])community(?:[ -](?:name|string))?[ \t]*[:=][ \t]*"
+        r"(?<![\w-])community(?:[ -](?:name|string|index))?(?:[ \t]*\([^)\r\n]*\))?[ \t]*[:=][ \t]*"
         rf"(?!(?:\d+:\d+|[a-z]{{1,8}}:\d|no-|internet|local-as|none|additive)){_DENY}{_V}",
     ),
     rule(
@@ -202,8 +218,8 @@ RULES: tuple[Rule, ...] = (
     ),
     rule(
         "engine-id",
-        r"engine-?id\s+(?:local\s+|remote\s+\S+\s+(?:udp-port\s+\d+\s+)?)?"
-        r"(?P<pre>[0-9A-Fa-f]{8})(?P<v>[0-9A-Fa-f]{2,})(?![\w<])",
+        r"engine[- ]?id(?:\s*[:=]\s*|\s+)(?:local\s+|remote\s+\S+\s+(?:udp-port\s+\d+\s+)?)?"
+        r"(?:0x)?(?P<pre>[0-9A-Fa-f]{8})(?P<v>[0-9A-Fa-f]{2,})(?![\w<])",
     ),
 )
 
@@ -308,6 +324,32 @@ def _redact_line(line: Line, vendor: str | None) -> str:
         if r.applies(line, vendor):
             body = _apply_rule(r, body)
     return body
+
+
+# A table whose last column holds secrets ("Keyring  Hostname/Address  Preshared Key"): at least
+# three columns separated by two or more blanks, so a prose line ending in "password" is no header.
+_SECRET_TABLE = re.compile(
+    r"^\s*\S+(?:[ \t]{2,}\S.*?){2,}[ \t]{2,}(?:pre-?shared[ -]key|shared[ -]secret|password"
+    r"|secret|key)[ \t]*$",
+    re.IGNORECASE,
+)
+
+
+def _table_secret_spans(text: str) -> Iterator[SecretSpan]:
+    """Yield the last value of every row under a secret-column table header."""
+    in_table = False
+    for line in split_lines(text):
+        body = line.body
+        if not body.strip():
+            in_table = False
+        elif _SECRET_TABLE.match(body):
+            in_table = True
+        elif in_table and body.strip("-= \t"):
+            m = re.search(r"\S+(?=\s*$)", body)
+            if m is not None and not is_placeholder(m.group()) and body.split()[0] != m.group():
+                yield SecretSpan(
+                    "secret-table", line.start + m.start(), line.start + m.end(), m.group()
+                )
 
 
 def _block_body(body: str, *, inline_start: bool = True) -> str:
@@ -437,6 +479,9 @@ def _settle_group(group: list[Line], vendor: str | None) -> str:
 def _redact_once(text: str, vendor: str | None) -> str:
     text = _PEM_RE.sub(_pem_sub, text)
     text = _CERT_RE.sub(_cert_sub, text)
+    table = list(_table_secret_spans(text))
+    if table:
+        text = apply_edits(text, [(s.start, s.end, PLACEHOLDER) for s in table])
     out: list[str] = []
     for group in _groups(text):
         if len(group) == 1:
@@ -473,6 +518,7 @@ def iter_text_secret_spans(text: str, vendor: str | None = None) -> Iterator[Sec
     Offsets are absolute; the span of a value split over several physical lines covers the
     part on the line where it starts, and ``value`` holds the joined value.
     """
+    yield from _table_secret_spans(text)
     for group in _groups(text):
         if len(group) == 1:
             yield from iter_secret_spans(group[0], vendor)

@@ -10,9 +10,10 @@ _VALUE = r"(?P<v>(?=[A-Za-z0-9._/-]*\d)[A-Za-z0-9][A-Za-z0-9._/-]{3,})"
 SERIAL_RE = re.compile(
     r"(?<![\w-])(?:"
     r"(?:processor board id|system serial number|chassis serial number|motherboard serial number"
-    r"|serial number|serial-number|serial no\.?|board id|software-id|licen[cs]e id|device esn)"
+    r"|serial number|serial-number|serial no\.?|board id|software[- ]id|licen[cs]e id|device esn"
+    r"|chassis-id)(?:\s*\([^)\r\n]*\))?"
     r"\s*[:=#]?\s*"
-    r"|(?:serial|sn|s/n|esn)\s*[:=]\s*"
+    r"|(?:serial|sn|s/n|esn|barcode|clei(?:\s+code)?)\s*[:=]\s*"
     r")" + _VALUE,
     re.IGNORECASE,
 )

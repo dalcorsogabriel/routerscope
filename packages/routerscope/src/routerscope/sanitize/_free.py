@@ -36,8 +36,8 @@ FREE_RULES: tuple[tuple[Rule, str], ...] = (
     ),
     (
         rule(
-            "header-information",
-            rf"(?<![\w.-])header\s+\w+\s+(?:information|file)\s+{_REST}",
+            "header-file",
+            rf"(?<![\w.-])header\s+\w+\s+file\s+{_REST}",
         ),
         "desc",
     ),
@@ -65,7 +65,8 @@ FREE_RULES: tuple[tuple[Rule, str], ...] = (
     (
         rule(
             "ros-text",
-            r"(?<![\w.-])(?:comment|note|description|contact|location|supplicant-identity)="
+            r"(?<![\w.-])(?:comment|note|description|contact|location|supplicant-identity"
+            r"|up-script|down-script)="
             r'(?P<v>"(?:[^"\\]|\\.)*"|\S+)',
         ),
         "desc",
@@ -95,10 +96,115 @@ FREE_RULES: tuple[tuple[Rule, str], ...] = (
         "user",
     ),
     (rule("ros-user", r'(?<![\w.-])(?:user|username)=(?P<v>"[^"]*"|[^\s"]+)'), "user"),
+    # --- people named in preambles, logs, prompts and SNMPv3 (second security review)
+    (
+        rule(
+            "preamble-by",
+            r"(?<![\w-])(?:last\s+(?:configuration\s+(?:change|was\s+updated)|commit|changed)"
+            r"|nvram\s+config\s+last\s+updated|configured\s+from)\b[^\r\n]*?\sby\s+"
+            r"(?P<v>[^\s,;()'\"]+)",
+        ),
+        "user",
+    ),
+    (rule("quoted-user", r"(?<![\w-])user\s+'(?P<v>[^'\r\n]+)'"), "user"),
+    (rule("login-bracket", r"\[user:\s*(?P<v>[^\]\s]+)"), "user"),
+    (
+        rule(
+            "user-prompt",
+            r"^\s*(?:(?!last\b)[\w-]+\s+)?(?:username|user\s?name|login)[ \t]*:"
+            r"[ \t]*(?P<v>[^\s:]+)\s*$",
+        ),
+        "user",
+    ),
+    (rule("ssh-l", r"(?<![\w-])(?:ssh|telnet|rlogin)\b[^\r\n|;]*?\s-l\s+(?P<v>\S+)"), "user"),
+    (rule("ssh-at", r"(?<![\w-])(?:ssh|scp|sftp)\b[^\r\n|;]*?\s(?P<v>[\w.-]+)@(?=\S)"), "user"),
+    (
+        rule(
+            "log-accepted",
+            r"(?:accepted|failed)\s+(?:password|publickey|keyboard-interactive(?:/pam)?|none)"
+            r"\s+for\s+(?:invalid\s+user\s+)?(?P<v>\S+)\s+from",
+        ),
+        "user",
+    ),
+    (
+        rule(
+            "log-user-event",
+            r"(?<![\w-])user\s+(?P<v>[^\s'\":]+)\s+(?:logged\s+(?:in|out)|login\s+(?:failed|success))",
+        ),
+        "user",
+    ),
+    (rule("by-user", r"(?:added|changed|removed|deleted)\s+by\s+(?P<v>[^\s,;]+)"), "user"),
+    (rule("huawei-ssh-user", rf"^\s*ssh\s+user\s+{_USER}"), "user"),
+    (rule("ftp-username", rf"(?<![\w-])ftp\s+username\s+{_USER}"), "user"),
+    (rule("snmp-user-name", rf"(?<![\w-])snmp-server\s+user\s+{_USER}"), "user"),
+    (rule("huawei-usm-user", rf"(?<![\w-])usm-user\s+v3\s+{_USER}"), "user"),
+    (rule("junos-usm-user", rf"^\s*user\s+{_USER}", ctx=r"\busm\b"), "user"),
+    (rule("junos-usm-flat", rf"(?<![\w-])usm\s+[^\r\n]*?\suser\s+{_USER}"), "user"),
+    (rule("security-name", rf"(?<![\w-])security-name\s+{_USER}"), "user"),
+    (rule("show-snmp-user", rf"^\s*user\s+name\s*:\s*{_USER}"), "user"),
+    (rule("sros-md-user", r'^\s*/?configure\s[^\r\n]*?\buser\s+(?P<v>"[^"]+")'), "user"),
+    # --- free text
+    (rule("ros-print-comment", r"(?:^|(?<=\s));;;[ \t]*(?P<v>\S.*?)[ \t]*$"), "desc"),
+    (
+        rule(
+            "cert-dn",
+            r"(?<![\w.-])(?:cn|o|ou|dc|serialnumber|emailaddress|unstructuredname)="
+            r"(?P<v>[^,\r\n/]*[^,\s/])",
+        ),
+        "desc",
+    ),
+    (
+        rule(
+            "plain-banner", r"^\s*banner\s+(?:motd|login|exec)\s+(?P<v>[A-Za-z0-9]\S+(?:\s+\S+)*)$"
+        ),
+        "desc",
+    ),
 )
 
 BANNER_RE = re.compile(
     r"(?P<head>^[ \t]*banner[ \t]+(?:motd|login|exec|incoming|slip-ppp|ppp)[ \t]+)"
     r"(?P<d>\^C|[^\s\w])(?P<body>.*?)(?P<end>(?P=d)|\Z)",
     re.DOTALL | re.MULTILINE | re.IGNORECASE,
+)
+# IOS accepts a letter as delimiter ("banner motd c"); it then has to end a line of its own
+BANNER_LETTER_RE = re.compile(
+    r"(?P<head>^[ \t]*banner[ \t]+(?:motd|login|exec|incoming|slip-ppp|ppp)[ \t]+)"
+    r"(?P<d>\w)(?=[ \t]*[\r\n])(?P<body>.*?)"
+    r"(?P<end>(?<=[\r\n])(?P=d)(?=[ \t]*(?:[\r\n]|\Z))|\Z)",
+    re.DOTALL | re.MULTILINE | re.IGNORECASE,
+)
+# Huawei VRP "header login|shell information <delimiter> ... <delimiter>" (also a lone quote)
+HEADER_RE = re.compile(
+    r"(?P<head>^[ \t]*header[ \t]+(?:login|shell)[ \t]+information[ \t]*)"
+    r"(?P<d>[^\s\w])(?P<body>.*?)(?P<end>(?P=d)|\Z)",
+    re.DOTALL | re.MULTILINE | re.IGNORECASE,
+)
+BLOCK_RES = (BANNER_RE, BANNER_LETTER_RE, HEADER_RE)
+
+_Q = r'"(?:[^"\\]|\\.)*"'
+# quoted free text that may span lines: Junos message/announcement/annotate, SR OS motd
+QUOTED_RES = (
+    re.compile(
+        rf"(?P<head>(?<![\w-])(?:message|announcement)\s+)(?P<v>{_Q}|[^\s;{{}}\"]+)(?=\s*;)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        rf"(?P<head>^[ \t]*set\s+system\s+login\s+(?:message|announcement)\s+)(?P<v>{_Q}|\S+)",
+        re.IGNORECASE | re.MULTILINE,
+    ),
+    re.compile(rf"(?P<head>(?<![\w-])annotate\s+[^\"\r\n]*?\s)(?P<v>{_Q})", re.IGNORECASE),
+    re.compile(
+        rf"(?P<head>(?<![\w-])(?:motd\s+text|pre-login-message(?:\s+message)?|login-banner)\s+)"
+        rf"(?P<v>{_Q})",
+        re.IGNORECASE,
+    ),
+)
+
+# Cheap pre-filter: every FREE_RULES entry needs one of these stems on the line. A test checks
+# that the filter never changes a result; add a stem when a rule needs a new keyword.
+FREE_TRIGGER = re.compile(
+    r"descr|remark|contact|locat|header|banner|name|user|chap|building|floor|rack|region|postal"
+    r"|login|motd|note|comment|supplicant|-script|=|ssh|scp|sftp|telnet|ftp|accepted|failed"
+    r"|snmp|usm|security|configure|;;;|last|nvram|configured|added|changed|removed|deleted",
+    re.IGNORECASE,
 )
