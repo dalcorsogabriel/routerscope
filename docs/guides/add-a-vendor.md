@@ -33,6 +33,15 @@ default (netprompt detection for built-in vendor ids only, empty parse, no comma
 | `readonly_commands() -> Sequence[str]` | Commands a read-only collector may send. |
 | `render_snippet(intent) -> Snippet \| None` | Apply and rollback text for a change. |
 
+`detect()` should score config syntax too. netprompt only sees prompts and `show version`
+banners, so a plain configuration file (from a file, Oxidized, RANCID or a paste) would get no
+vendor and never be parsed. The built-in plugins set `config_markers`, a tuple of weighted
+regexes from `routerscope.vendors._detect` (positive weights add evidence, negative weights
+subtract it; the scan is bounded and the result stays below 1.0 so a prompt hit always wins).
+A plugin of your own can do the same in its `detect()`: keep it conservative, anchor patterns
+to line starts, return 0.0 when unsure (ties between vendors give no vendor by design), and
+test it on your config fixtures and on command outputs, which must never detect as another vendor.
+
 Every parsed object needs a `ref=SourceRef(snapshot_id, line_start, line_end)` pointing at
 the exact lines (1-based, inclusive) it came from, so results can always link back to the
 source. Interface names are stored as typed; `Interface` adds a normalized form for you.
