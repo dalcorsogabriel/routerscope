@@ -12,6 +12,7 @@ Syntax (see ``docs/search.md`` for the full reference):
   ``"quoted phrase"`` keeps spaces; ``-word`` and ``-"a phrase"`` exclude lines containing it;
 * ``key:value`` with a known key is a filter; **any other** ``key:value`` (``http://x``,
   ``vrf:BLUE``, ``2001:db8::1``) stays free text;
+* only words and phrases can be negated; ``-vendor:ios`` is an error;
 * a bare IP address/prefix or MAC address is searched as such, not as text.
 """
 
@@ -358,6 +359,7 @@ class _Builder:
         self.since: datetime | None = None
         self.until: datetime | None = None
         self.history = False
+        self.until_at = 0
         self.count = 0
 
     def tick(self, at: int) -> None:
@@ -406,6 +408,7 @@ class _Builder:
         elif key == "until":
             self.once(key, at)
             self.until = _time(value.strip(), at, self.now, end_of_day=True)
+            self.until_at = at
         else:  # history
             self.once(key, at)
             self.history = _bool(value.strip(), at)
@@ -467,7 +470,13 @@ def parse_query(text: str, *, now: datetime | None = None) -> Query:
             continue
         word, i = _read_bare(text, i)
         head, colon, rest = word.partition(":")
-        key = KEYS.get(head.lower()) if colon and not negate else None
+        key = KEYS.get(head.lower()) if colon else None
+        if negate and key is not None:
+            raise QueryError(
+                f"negated filters are not supported: -{word} (only words and phrases can be "
+                f'excluded; write -"{word}" to exclude it as text)',
+                start,
+            )
         if key is None:
             builder.add_text(word, start, quoted=False, negate=negate)
         elif rest.startswith('"'):
@@ -495,5 +504,7 @@ def _finish(b: _Builder) -> Query:
         until=b.until,
         history=b.history,
     )
+    if b.since is not None and b.until is not None and b.since > b.until:
+        raise QueryError("since is later than until: no snapshot can match", b.until_at)
     query.validate()
     return query

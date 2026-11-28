@@ -17,13 +17,23 @@ from netaddr_search.ip import Network
 
 from routerscope.model import SnapshotKind
 from routerscope.services.search.query import IpFilter, Query, QueryError, parse_query
-from routerscope.storage import Hit, InvalidInputError, QuerySyntaxError, Store
+from routerscope.storage import (
+    Hit,
+    InvalidInputError,
+    QuerySyntaxError,
+    QueryTimeoutError,
+    Store,
+)
+from routerscope.storage.extract import extract_interfaces
 
 __all__ = [
+    "MAX_HIGHLIGHT_LINE",
     "MAX_LIMIT",
+    "MAX_OFFSET",
     "ContextLine",
     "SearchHit",
     "SearchResult",
+    "SearchTimeoutError",
     "Span",
     "context",
     "search",
@@ -31,17 +41,25 @@ __all__ = [
 
 MAX_LIMIT: Final = 1000
 """Largest page size accepted by :func:`search`."""
+MAX_OFFSET: Final = 10_000
+"""Deepest offset accepted by :func:`search` (narrow the query instead of paging that far)."""
+MAX_HIGHLIGHT_LINE: Final = 2000
+"""Lines longer than this (in characters) are returned without highlight spans."""
 
 _I = re.IGNORECASE
-_INTERFACE_TOKEN: Final = re.compile(
-    r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z][A-Za-z0-9]*)*-?[ ]?[0-9]+(?:[/.:][0-9]+)*"
-)
+
+
+class SearchTimeoutError(QueryError):
+    """The search exceeded its time limit and was stopped; narrow the query."""
 
 
 @dataclass(frozen=True, slots=True)
 class Span:
-    """A highlighted part of a line: ``text[start:end]``. ``kind`` says why it matched
-    (``text``, ``ip``, ``mac``, ``asn``, ``community`` or ``interface``)."""
+    """A highlighted part of a line: ``text[start:end]`` (code-point offsets, like a slice).
+
+    ``kind`` says why it matched (``text``, ``ip``, ``mac``, ``asn``, ``community`` or
+    ``interface``).
+    """
 
     start: int
     end: int
@@ -100,17 +118,29 @@ def search(
     limit: int = 50,
     offset: int = 0,
     now: datetime | None = None,
+    timeout: float | None = 5.0,
 ) -> SearchResult:
     """Search the store. ``query`` is query text (see :func:`parse_query`) or a :class:`Query`.
 
     ``now`` is the reference for relative times (``since:7d``); the default is the current
-    time. Raises :class:`QueryError` for an invalid query and ``ValueError`` when ``limit``
-    is not in ``1..MAX_LIMIT`` or ``offset`` is negative.
+    time. ``timeout`` (seconds, ``None`` for none) stops a query that runs too long with
+    :class:`SearchTimeoutError`. Raises :class:`QueryError` for an invalid query,
+    ``TypeError`` for arguments of the wrong type and ``ValueError`` when ``limit`` is not in
+    ``1..MAX_LIMIT`` or ``offset`` not in ``0..MAX_OFFSET``.
     """
+    if not isinstance(query, str | Query):
+        raise TypeError(f"query must be a str or a Query, not {type(query).__name__}")
+    for name, value in (("limit", limit), ("offset", offset)):
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise TypeError(f"{name} must be an int, not {type(value).__name__}")
     if not 1 <= limit <= MAX_LIMIT:
         raise ValueError(f"limit must be between 1 and {MAX_LIMIT}")
-    if offset < 0:
-        raise ValueError("offset must be >= 0")
+    if not 0 <= offset <= MAX_OFFSET:
+        raise ValueError(
+            f"offset must be between 0 and {MAX_OFFSET}; narrow the query instead of paging deeper"
+        )
+    if now is not None and not isinstance(now, datetime):
+        raise TypeError("now must be a datetime")
     parsed = parse_query(query, now=now) if isinstance(query, str) else query
     parsed.validate()
     try:
@@ -131,8 +161,11 @@ def search(
             latest_only=not parsed.history,
             limit=limit + 1,
             offset=offset,
+            timeout=timeout,
         )
-    except (InvalidInputError, QuerySyntaxError) as exc:
+    except QueryTimeoutError as exc:
+        raise SearchTimeoutError(str(exc), 0) from exc
+    except (InvalidInputError, QuerySyntaxError, OverflowError) as exc:
         raise QueryError(str(exc), 0) from exc
     return SearchResult(
         query=parsed,
@@ -173,7 +206,13 @@ def _to_hit(hit: Hit, query: Query) -> SearchHit:
 
 
 def highlight(text: str, query: Query, vendor: str | None = None) -> tuple[Span, ...]:
-    """Sorted, non-overlapping spans of ``text`` that satisfy the positive conditions."""
+    """Sorted, non-overlapping spans of ``text`` that satisfy the positive conditions.
+
+    Offsets are code-point indexes into ``text``. Lines longer than ``MAX_HIGHLIGHT_LINE``
+    characters get no spans (highlighting is cosmetic and must stay cheap).
+    """
+    if len(text) > MAX_HIGHLIGHT_LINE:
+        return ()
     found: list[Span] = []
     for term in query.text:
         found += [Span(m.start(), m.end(), "text") for m in re.finditer(re.escape(term), text, _I)]
@@ -214,17 +253,18 @@ def _normalized(name: str, vendor: str | None) -> str:
 
 
 def _interface_spans(text: str, query: Query, vendor: str | None) -> list[Span]:
-    family = vendor or query.vendor
-    wanted = {_normalized(name, family) for name in query.interfaces}
-    spans = []
-    for m in _INTERFACE_TOKEN.finditer(text):
-        if _normalized(m.group(0), family) in wanted:
-            spans.append(Span(m.start(), m.end(), "interface"))
-    if not spans:  # names the heuristic cannot tokenize (for example SR OS ``1/1/1``)
-        for name in query.interfaces:
+    """Spans of the interface names the store indexed on this line and the query asked for.
+
+    The query names are normalized exactly as the store normalizes them (with the ``vendor:``
+    filter, else inferred); the names on the line are the ones the indexer extracted, with the
+    snapshot's own vendor.
+    """
+    wanted = {_normalized(name, query.vendor) for name in query.interfaces}
+    spans: list[Span] = []
+    for raw, normalized in extract_interfaces(text, vendor):
+        if normalized.lower() in wanted:
             spans += [
-                Span(m.start(), m.end(), "interface")
-                for m in re.finditer(re.escape(name), text, _I)
+                Span(m.start(), m.end(), "interface") for m in re.finditer(re.escape(raw), text, _I)
             ]
     return spans
 

@@ -13,10 +13,13 @@ from routerscope.services.search.query import (
     parse_query,
 )
 from routerscope.services.search.service import (
+    MAX_HIGHLIGHT_LINE,
     MAX_LIMIT,
+    MAX_OFFSET,
     ContextLine,
     SearchHit,
     SearchResult,
+    SearchTimeoutError,
     Span,
     context,
     highlight,
@@ -25,7 +28,9 @@ from routerscope.services.search.service import (
 
 __all__ = [
     "KEYS",
+    "MAX_HIGHLIGHT_LINE",
     "MAX_LIMIT",
+    "MAX_OFFSET",
     "VENDOR_ALIASES",
     "ContextLine",
     "IpFilter",
@@ -33,6 +38,7 @@ __all__ = [
     "QueryError",
     "SearchHit",
     "SearchResult",
+    "SearchTimeoutError",
     "Span",
     "context",
     "highlight",

@@ -180,7 +180,7 @@ def test_format_round_trip_examples() -> None:
     for text in [
         "iface:Gi0/1 x history:off",
         'ip:192.0.2.0/24 "a b" -"c d" mac:aabb.cc00.1122 iface:"Gig 0/1" device:PE*',
-        "asn:64500 community:64500:100 cmd:show since:3d until:2026-01-01 history:yes kind:session",
+        "asn:64500 community:64500:100 cmd:show since:2025-12-01 until:2026-01-01 history:yes",
         r'"a\"b" "c\\d" covers:2001:db8::1 overlaps:192.0.2.0/24 vendor:vrp',
     ]:
         query = q(text)

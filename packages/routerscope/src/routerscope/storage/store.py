@@ -19,6 +19,7 @@ import functools
 import re
 import sqlite3
 import threading
+import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -53,6 +54,7 @@ from routerscope.storage.errors import (
     FtsUnavailableError,
     InvalidInputError,
     QuerySyntaxError,
+    QueryTimeoutError,
     UnknownSnapshotError,
     UnredactedDataError,
 )
@@ -243,9 +245,45 @@ def auto_fts_query(text: str) -> str:
     return " ".join(quote_fts_literal(word) for word in text.split())
 
 
+_FOLD_LOCK = threading.Lock()
+_FOLD_DB: list[sqlite3.Connection] = []
+
+
+@functools.lru_cache(maxsize=1 << 16)
+def _fold_char(char: str) -> str:
+    """How the FTS5 trigram tokenizer folds one non-ASCII character (asked of SQLite itself).
+
+    ``rs_contains`` must agree with the index on what "case-insensitive" means (simple
+    per-character folding: ``É`` matches ``é``, but ``ß`` does not match ``ss``), so the
+    folding is read from an FTS5 trigram table instead of being reimplemented.
+    """
+    try:
+        with _FOLD_LOCK:
+            if not _FOLD_DB:
+                db = sqlite3.connect(":memory:", check_same_thread=False)
+                db.execute("CREATE VIRTUAL TABLE f USING fts5(x, tokenize='trigram')")
+                db.execute("CREATE VIRTUAL TABLE v USING fts5vocab(f, 'row')")
+                _FOLD_DB.append(db)
+            db = _FOLD_DB[0]
+            db.execute("INSERT INTO f(x) VALUES (?)", (char * 3,))
+            row = db.execute("SELECT term FROM v").fetchone()
+            db.execute("DELETE FROM f")
+    except (sqlite3.Error, UnicodeError):  # pragma: no cover - lone surrogates etc.
+        return char
+    term = str(row[0]) if row else ""
+    return term[0] if len(term) == 3 else char
+
+
+def _fold(text: str) -> str:
+    """``text`` folded like the FTS5 trigram index (ASCII lower-cased, others per character)."""
+    if text.isascii():
+        return text.lower()
+    return "".join(_fold_char(c) if not c.isascii() else c.lower() for c in text)
+
+
 def _contains(line: str | None, term: str | None) -> int:
-    """SQL function ``rs_contains(line, term)``: case-insensitive substring (Unicode folding)."""
-    return int(line is not None and term is not None and term.casefold() in line.casefold())
+    """SQL function ``rs_contains(line, term)``: substring match with the index's folding."""
+    return int(line is not None and term is not None and _fold(term) in _fold(line))
 
 
 def _like_pattern(text: str) -> str:
@@ -980,6 +1018,7 @@ class Store:
         latest_only: bool = False,
         limit: int = 100,
         offset: int = 0,
+        timeout: float | None = 5.0,
     ) -> list[Hit]:
         """Lines satisfying **all** the given conditions at once (the search service's engine).
 
@@ -1002,6 +1041,10 @@ class Store:
         qualifying observations newest first and looks for matching lines content by content,
         stopping as soon as ``offset + limit`` hits are known, so a common term costs a few
         contents and not every match.
+
+        ``timeout`` (seconds, default 5, ``None`` for no limit) bounds the time spent in SQLite
+        so that no query can hold the store lock indefinitely: past it the query is interrupted
+        and :class:`QueryTimeoutError` is raised.
         """
         self._check_limit(limit)
         if offset < 0:
@@ -1017,32 +1060,54 @@ class Store:
         )
         cond = _LineConditions(text, exclude, prefixes, macs, asns, communities, interfaces, vendor)
         try:
-            plan = cond.choose_plan(self._conn)
-            if plan == "empty":
-                return []
-            if plan == "broad":
-                return self._search_broad(cond, flt, limit, offset)
-            source, where = cond.driver(broad=False)
-            # The newest qualifying observation is looked up once per distinct content, not
-            # once per matching line.
-            sql = (
-                f"WITH h AS MATERIALIZED (SELECT {cond.distinct(broad=False)}"
-                f"l.content_id AS cid, l.line_no AS ln, l.text AS txt FROM {source}"
-                f" WHERE {' AND '.join(where)}),"
-                f" p AS MATERIALIZED (SELECT cid, {flt.pick('cid')} AS oid"
-                " FROM (SELECT DISTINCT cid FROM h))"
-                " SELECT h.cid, h.ln, NULL, h.txt, o.hostname, o.captured_at, o.kind,"
-                " o.command, o.vendor FROM h JOIN p ON p.cid = h.cid"
-                " JOIN observations o ON o.id = p.oid"
-                " ORDER BY o.captured_at DESC, o.id DESC, h.ln LIMIT :limit OFFSET :offset"
-            )
-            params = {**cond.params, **flt.params, "limit": limit, "offset": offset}
-            return self._to_hits(self._conn.execute(sql, params).fetchall())
+            with self._deadline(timeout):
+                return self._run_lines(cond, flt, limit, offset)
         except sqlite3.OperationalError as exc:
             message = str(exc).lower()
+            if "interrupted" in message:
+                raise QueryTimeoutError(
+                    f"search took longer than {timeout:g} s and was stopped; narrow the query"
+                ) from exc
             if any(marker in message for marker in _FTS_ERRORS):
                 raise QuerySyntaxError(f"invalid search query: {exc}") from exc
             raise
+
+    def _run_lines(self, cond: _LineConditions, flt: _Filter, limit: int, offset: int) -> list[Hit]:
+        """Choose the plan for ``cond`` and run it."""
+        plan = cond.choose_plan(self._conn)
+        if plan == "empty":
+            return []
+        if plan == "broad":
+            return self._search_broad(cond, flt, limit, offset)
+        source, where = cond.driver(broad=False)
+        # The newest qualifying observation is looked up once per distinct content, not
+        # once per matching line.
+        sql = (
+            f"WITH h AS MATERIALIZED (SELECT {cond.distinct(broad=False)}"
+            f"l.content_id AS cid, l.line_no AS ln, l.text AS txt FROM {source}"
+            f" WHERE {' AND '.join(where)}),"
+            f" p AS MATERIALIZED (SELECT cid, {flt.pick('cid')} AS oid"
+            " FROM (SELECT DISTINCT cid FROM h))"
+            " SELECT h.cid, h.ln, NULL, h.txt, o.hostname, o.captured_at, o.kind,"
+            " o.command, o.vendor FROM h JOIN p ON p.cid = h.cid"
+            " JOIN observations o ON o.id = p.oid"
+            " ORDER BY o.captured_at DESC, o.id DESC, h.ln LIMIT :limit OFFSET :offset"
+        )
+        params = {**cond.params, **flt.params, "limit": limit, "offset": offset}
+        return self._to_hits(self._conn.execute(sql, params).fetchall())
+
+    @contextmanager
+    def _deadline(self, timeout: float | None) -> Iterator[None]:
+        """Interrupt the running statement once ``timeout`` seconds have passed."""
+        if timeout is None:
+            yield
+            return
+        end = time.monotonic() + timeout
+        self._conn.set_progress_handler(lambda: int(time.monotonic() >= end), _PROGRESS_OPS)
+        try:
+            yield
+        finally:
+            self._conn.set_progress_handler(None, 0)
 
     def _search_broad(
         self, cond: _LineConditions, flt: _Filter, limit: int, offset: int
@@ -1054,6 +1119,14 @@ class Store:
             " ORDER BY o2.captured_at DESC, o2.id DESC",
             flt.params,
         )
+        try:
+            return self._walk_stream(stream, cond, offset, limit)
+        finally:
+            stream.close()
+
+    def _walk_stream(
+        self, stream: sqlite3.Cursor, cond: _LineConditions, offset: int, limit: int
+    ) -> list[Hit]:
         need = offset + limit + 1
         seen: set[str] = set()
         hits: list[Hit] = []
@@ -1089,6 +1162,8 @@ class Store:
         return hits[offset : offset + limit]
 
 
+_PROGRESS_OPS = 10_000
+"""SQLite VM steps between deadline checks."""
 _SELECTIVE_MAX = 2000
 """A search whose most selective index has at most this many rows is sorted as a whole."""
 _MAX_BATCH = 256
@@ -1172,8 +1247,8 @@ class _LineConditions:
             if len(clean_term) >= _MIN_FTS_CHARS:
                 fts_terms.append(clean_term)
             else:
-                params[f"lk{like_index}"] = _like_pattern(clean_term)
-                self.like_where.append(f"l.text LIKE :lk{like_index} ESCAPE '\\'")
+                params[f"lk{like_index}"] = clean_term
+                self.like_where.append(f"rs_contains(l.text, :lk{like_index})")
                 like_index += 1
         if not (typed or fts_terms or self.like_where):
             raise InvalidInputError("a search needs at least one positive term or typed filter")
@@ -1186,8 +1261,8 @@ class _LineConditions:
             clean_term = _clean(term).strip()
             if not clean_term:
                 raise InvalidInputError("empty search term")
-            params[f"ex{i}"] = _like_pattern(clean_term)
-            self.like_where.append(f"l.text NOT LIKE :ex{i} ESCAPE '\\'")
+            params[f"ex{i}"] = clean_term
+            self.like_where.append(f"NOT rs_contains(l.text, :ex{i})")
         # Which index starts each plan (see choose_drivers): the most selective typed table
         # for the broad plan; any of them or the FTS index for the selective one.
         first = min(typed, key=lambda t: t[0]) if typed else None
@@ -1298,8 +1373,11 @@ class _LineConditions:
         for entry in self.typed:
             if entry is not driver:
                 _, table, cond = entry
+                # Reach address rows through the (content, line) index; the planner would
+                # otherwise pick the range index and scan the whole prefix for every line.
+                hint = " INDEXED BY ix_ip_content" if table == "ip_addrs" else ""
                 where.append(
-                    f"EXISTS (SELECT 1 FROM {table} WHERE content_id = l.content_id"
-                    f" AND line_no = l.line_no AND {cond})"
+                    f"EXISTS (SELECT 1 FROM {table}{hint} WHERE content_id = l.content_id"
+                    f" AND line_no = l.line_no AND ({cond}))"
                 )
         return source, where + self.like_where
