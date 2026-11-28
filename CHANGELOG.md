@@ -15,3 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Ingestion pipeline: importers yield items, the store redacts them and the vendor plugin parses the stored text; plugin failures never stop an import.
 - Importers: terminal session logs (SecureCRT, PuTTY, MobaXterm, `script`, ISO-timestamped and plain exports), pasted text, a watched drop folder, and Oxidized/RANCID git history; full-config commands in a session also become config snapshots (#30, #31, #32).
 - Config tree parsers (indent, brace, set, RouterOS `/export`) and config parsing for the seven built-in vendors: interfaces, addresses, VRFs, BGP peers, static routes, prefix-lists and VLANs (#34, ADR 0003).
+- State command parsers for the seven vendors: BGP peer summary, interfaces, ARP, MAC table and version, with abbreviations; filtered outputs are never parsed as full tables. New model objects `ARPEntry` and `MACEntry` (#86–#93).
+- Semantic diff by natural key (volatile fields ignored), hierarchical config diff with parent blocks and per-vendor volatile header lines, and a history service (#35).
+- Fixture sanitizer (`tools/sanitize_fixture.py`, `routerscope.sanitize`): secrets, public addresses and ASNs, hostnames, domains, serials, descriptions and user names replaced deterministically; an independent second-opinion scanner; `--check` runs in CI (#39).
+- ADR 0004: the web UI is server-rendered with FastAPI, Jinja2 and vendored HTMX (no Node.js toolchain).
+
+### Fixed
+- Huawei VRP `display current-configuration` header lines no longer hide the `sysname`.
