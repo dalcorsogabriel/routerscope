@@ -39,6 +39,9 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
+      - name: Install Chromium for the browser smoke test
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        run: uv run playwright install --with-deps chromium
       - run: uv run pytest --cov --cov-report=term
 
   build:
