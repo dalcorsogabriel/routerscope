@@ -85,7 +85,7 @@ class Hit:
     """One matching line, with the latest observation of its content.
 
     ``snapshot_id`` is the content hash, ``line_no`` is 1-based. ``hostname``, ``captured_at``,
-    ``kind`` and ``command`` come from the newest observation of that content that satisfies
+    ``kind``, ``vendor`` and ``command`` come from the newest observation of that content that satisfies
     the search filters (``hostname`` is None when unknown, ``command`` None when absent).
     """
 
@@ -97,6 +97,7 @@ class Hit:
     kind: SnapshotKind
     command: str | None
     matched: str | None = None
+    vendor: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,25 +248,69 @@ def _like_pattern(text: str) -> str:
     return f"%{escaped}%"
 
 
-class _Filter:
-    """Observation filters shared by every search: which observation represents a content."""
+_GLOB_HOSTNAME = re.compile(r"[A-Za-z0-9_.:/@*?-]{1,255}")
 
-    def __init__(self, hostname: str | None, kind: str | None, latest_only: bool) -> None:
+
+def _like_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+class _Filter:
+    """Observation filters shared by every search: which observation represents a content.
+
+    ``hostname`` may contain ``*`` and ``?`` (glob, case-insensitive); ``command`` is a
+    case-insensitive prefix; ``since``/``until`` bound ``captured_at`` (inclusive). With
+    ``latest_only`` and ``until`` the "newest observation" is the newest one at or before
+    ``until`` (time travel: the state as of that moment).
+    """
+
+    def __init__(
+        self,
+        hostname: str | None,
+        kind: str | None,
+        latest_only: bool,
+        *,
+        vendor: str | None = None,
+        command: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> None:
         self.params: dict[str, object] = {}
         sql = ""
         if hostname is not None:
-            sql += " AND o2.hostname = :f_host"
-            self.params["f_host"] = _hostname(hostname)
+            if "*" in hostname or "?" in hostname:
+                glob = _clean(hostname).strip()
+                if not _GLOB_HOSTNAME.fullmatch(glob):
+                    raise InvalidInputError("invalid hostname pattern")
+                pattern = _like_escape(glob).replace("*", "%").replace("?", "_")
+                sql += " AND o2.hostname LIKE :f_host ESCAPE '\\'"
+                self.params["f_host"] = pattern
+            else:
+                sql += " AND o2.hostname = :f_host"
+                self.params["f_host"] = _hostname(hostname)
         if kind is not None:
             sql += " AND o2.kind = :f_kind"
             self.params["f_kind"] = _kind(kind)
+        if vendor is not None:
+            sql += " AND o2.vendor = :f_vendor"
+            self.params["f_vendor"] = _vendor_id(vendor, "vendor")
+        if command is not None:
+            sql += " AND o2.command LIKE :f_cmd ESCAPE '\\'"
+            self.params["f_cmd"] = _like_escape(_clean(command)) + "%"
+        if since is not None:
+            sql += " AND o2.captured_at >= :f_since"
+            self.params["f_since"] = _fmt_ts(since)
+        if until is not None:
+            sql += " AND o2.captured_at <= :f_until"
+            self.params["f_until"] = _fmt_ts(until)
         if latest_only:
             # Newest observation per (hostname, kind, command). Observations without a
             # hostname cannot be grouped, so they are never treated as superseded.
+            as_of = " AND n.captured_at <= :f_until" if until is not None else ""
             sql += (
                 " AND (o2.hostname = '' OR NOT EXISTS (SELECT 1 FROM observations n"
                 " WHERE n.hostname = o2.hostname AND n.kind = o2.kind"
-                " AND n.command = o2.command AND (n.captured_at > o2.captured_at"
+                f" AND n.command = o2.command{as_of} AND (n.captured_at > o2.captured_at"
                 " OR (n.captured_at = o2.captured_at AND n.id > o2.id))))"
             )
         self._sql = sql
@@ -278,7 +323,7 @@ class _Filter:
         )
 
 
-_HIT_COLUMNS = "l.text, o.hostname, o.captured_at, o.kind, o.command"
+_HIT_COLUMNS = "l.text, o.hostname, o.captured_at, o.kind, o.command, o.vendor"
 
 
 class Store:
@@ -690,7 +735,7 @@ class Store:
 
     @staticmethod
     def _to_hits(rows: Sequence[Sequence[object]]) -> list[Hit]:
-        """Rows are ``(content_id, line_no, matched, text, hostname, captured_at, kind, cmd)``."""
+        """Rows are ``(content_id, line_no, matched, text, host, captured_at, kind, cmd, vendor)``."""
         return [
             Hit(
                 snapshot_id=str(r[0]),
@@ -701,6 +746,7 @@ class Store:
                 kind=r[6],  # type: ignore[arg-type]
                 command=str(r[7]) or None,
                 matched=None if r[2] is None else str(r[2]),
+                vendor=(str(r[8]) or None) if len(r) > 8 else None,
             )
             for r in rows
         ]
@@ -907,3 +953,163 @@ class Store:
             limit,
             flt,
         )
+
+    @_serialized
+    def search_lines(
+        self,
+        *,
+        text: Sequence[str] = (),
+        exclude: Sequence[str] = (),
+        prefixes: Sequence[tuple[str | Network, PrefixRelation]] = (),
+        macs: Sequence[str] = (),
+        asns: Sequence[int | str] = (),
+        communities: Sequence[str] = (),
+        interfaces: Sequence[str] = (),
+        hostname: str | None = None,
+        vendor: str | None = None,
+        kind: SnapshotKind | None = None,
+        command: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        latest_only: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[Hit]:
+        """Lines satisfying **all** the given conditions at once (the search service's engine).
+
+        Every condition applies to the same line: ``text`` terms (case-insensitive substrings),
+        ``prefixes`` as ``(prefix, relation)``, ``macs`` (any notation), ``asns``,
+        ``communities`` and ``interfaces`` (short/long forms, normalized for ``vendor`` when it
+        is a known vendor family). ``exclude`` terms must not occur in the line. At least one
+        positive condition is required (:class:`InvalidInputError` otherwise).
+
+        Observation filters: ``hostname`` (``*``/``?`` glob, case-insensitive), ``vendor``,
+        ``kind``, ``command`` (case-insensitive prefix), ``since``/``until`` (inclusive, on
+        ``captured_at``) and ``latest_only`` (newest observation per ``(hostname, kind,
+        command)``; with ``until`` the newest one at or before it). Text terms of 3+ characters
+        use the FTS index, shorter ones a ``LIKE`` filter. Results are newest observation
+        first, then line number, without duplicates; when the only positive condition is a
+        term shorter than 3 characters the scan is bounded rather than indexed and runs newest
+        *ingested* first instead. Each hit reports the newest qualifying observation.
+        """
+        self._check_limit(limit)
+        if offset < 0:
+            raise InvalidInputError("offset must be >= 0")
+        flt = _Filter(
+            hostname,
+            kind,
+            latest_only,
+            vendor=vendor,
+            command=command,
+            since=since,
+            until=until,
+        )
+        params: dict[str, object] = {**flt.params, "limit": limit, "offset": offset}
+        # (priority, table, where) for typed conditions; lowest priority number drives the query.
+        typed: list[tuple[int, str, str]] = []
+        for i, raw_mac in enumerate(macs):
+            norm = normalize_mac(raw_mac)
+            if norm is None:
+                raise InvalidInputError(f"not a MAC address: {raw_mac!r}")
+            params[f"mac{i}"] = norm
+            typed.append((0, "macs", f"mac = :mac{i}"))
+        for i, comm in enumerate(communities):
+            params[f"com{i}"] = _clean(comm).strip().lower()
+            typed.append((1, "communities", f"community = :com{i}"))
+        for i, (prefix, relation) in enumerate(prefixes):
+            net = parse_network(prefix) if isinstance(prefix, str) else prefix
+            if net is None:
+                raise InvalidInputError(f"not an IP address or prefix: {prefix!r}")
+            version, start, end = bounds(net)
+            if relation == "exact":
+                frag = '"version" = :version AND "start" = :start AND "end" = :end'
+            else:
+                fragments = sql_fragments("")
+                if relation not in fragments:
+                    raise InvalidInputError(f"unknown relation: {relation!r}")
+                frag = fragments[relation]
+            for name in ("version", "start", "end"):
+                frag = frag.replace(f":{name}", f":ip{i}{name}")
+            params.update({f"ip{i}version": version, f"ip{i}start": start, f"ip{i}end": end})
+            typed.append((2, "ip_addrs", frag))
+        for i, name in enumerate(interfaces):
+            clean_name = _clean(name).strip()
+            if not clean_name:
+                raise InvalidInputError("interface name must not be empty")
+            try:
+                norm_if = normalize_interface(clean_name, vendor)
+            except ValueError:  # vendor id unknown to netaddr-search (third-party plugin)
+                norm_if = normalize_interface(clean_name)
+            params[f"if{i}"] = norm_if.lower()
+            typed.append((3, "interfaces", f"norm_key = :if{i}"))
+        for i, asn in enumerate(asns):
+            digits = str(asn).strip()
+            if digits[:2].upper() == "AS":
+                digits = digits[2:]
+            if not digits.isdigit() or not 1 <= int(digits) <= 4294967295:
+                raise InvalidInputError(f"not an AS number: {asn!r}")
+            params[f"asn{i}"] = int(digits)
+            typed.append((4, "asns", f"asn = :asn{i}"))
+
+        fts_terms: list[str] = []
+        like_terms: list[str] = []
+        for term in text:
+            clean_term = _clean(term).strip()
+            if not clean_term:
+                raise InvalidInputError("empty search term")
+            (fts_terms if len(clean_term) >= _MIN_FTS_CHARS else like_terms).append(clean_term)
+        if not (typed or fts_terms or like_terms):
+            raise InvalidInputError("a search needs at least one positive term or typed filter")
+
+        where: list[str] = []
+        driver = min(typed, key=lambda t: t[0]) if typed else None
+        distinct = ""
+        order = "o.captured_at DESC, o.id DESC, l.line_no"
+        rest: list[tuple[int, str, str]] = []
+        if fts_terms:
+            params["fts"] = " AND ".join(quote_fts_literal(t) for t in fts_terms)
+        if driver is not None:
+            distinct = "DISTINCT "
+            source = (
+                f"{driver[1]} x JOIN lines l ON l.content_id = x.content_id"
+                " AND l.line_no = x.line_no"
+            )
+            where.append(f"({driver[2]})")
+            rest = [t for t in typed if t is not driver]
+            if fts_terms:
+                where.append(
+                    "EXISTS (SELECT 1 FROM lines_fts WHERE rowid = l.id AND lines_fts MATCH :fts)"
+                )
+        elif fts_terms:
+            source = "lines_fts f JOIN lines l ON l.id = f.rowid"
+            where.append("lines_fts MATCH :fts")
+        else:
+            source = "lines l"
+            order = "l.id DESC"
+        for _, table, cond in rest:
+            where.append(
+                f"EXISTS (SELECT 1 FROM {table} WHERE content_id = l.content_id"
+                f" AND line_no = l.line_no AND {cond})"
+            )
+        for i, term in enumerate(like_terms):
+            params[f"lk{i}"] = _like_pattern(term)
+            where.append(f"l.text LIKE :lk{i} ESCAPE '\\'")
+        for i, term in enumerate(exclude):
+            clean_term = _clean(term).strip()
+            if not clean_term:
+                raise InvalidInputError("empty search term")
+            params[f"ex{i}"] = _like_pattern(clean_term)
+            where.append(f"l.text NOT LIKE :ex{i} ESCAPE '\\'")
+        sql = (
+            f"SELECT {distinct}l.content_id, l.line_no, NULL, {_HIT_COLUMNS}, o.id, l.id"
+            f" FROM {source} JOIN observations o ON o.id = {flt.pick('l.content_id')}"
+            f" WHERE {' AND '.join(where)} ORDER BY {order} LIMIT :limit OFFSET :offset"
+        )
+        try:
+            rows = self._conn.execute(sql, params).fetchall()
+        except sqlite3.OperationalError as exc:
+            message = str(exc).lower()
+            if any(marker in message for marker in _FTS_ERRORS):
+                raise QuerySyntaxError(f"invalid search query: {exc}") from exc
+            raise
+        return self._to_hits(rows)
