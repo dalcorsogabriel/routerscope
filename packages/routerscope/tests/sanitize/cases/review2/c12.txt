@@ -1,0 +1,188 @@
+=== apikey
+api-key ZQ1
+=== apikey2
+API_KEY=ZQ2
+=== apikey3
+apikey: "ZQ3"
+=== apikey4
+"api_key": "ZQ4",
+=== token
+auth-token ZQ5
+=== token2
+access_token=ZQ6
+=== token3
+Authorization: Bearer ZQ7abcdefgh
+=== token4
+set token "ZQ8"
+=== secretkey
+secret-key ZQ9
+=== client secret
+client_secret: ZQ10
+=== json
+{"password":"ZQ11","user":"x"}
+=== json2
+{ "secret" : "ZQ12" }
+=== yaml
+  password: ZQ13
+  secret:   'ZQ14'
+=== xml
+<password>ZQ15</password>
+<secret>ZQ16</secret>
+<key>ZQ17</key>
+<community>ZQ18</community>
+=== xml attr
+<user name="x" password="ZQ19"/>
+=== netconf
+<authentication-key>ZQ20</authentication-key>
+<shared-secret>ZQ21</shared-secret>
+=== env
+DB_PASSWORD=ZQ22
+export SECRET_KEY=ZQ23
+=== caps
+PASSWORD ZQ24
+SECRET ZQ25
+=== tab
+password	ZQ26
+=== eof
+password ZQ27
+=== multi quoted
+password "ZQ28 with spaces"
+=== passwd
+passwd ZQ29
+=== pwd
+pwd ZQ30
+=== ros password set
+/user set admin password=ZQ31
+=== ros password print
+ 0 name="admin" group=full password="ZQ32"
+=== ros ppp
+/ppp secret add name=u password=ZQ33 profile=p service=pppoe
+=== ros hotspot
+/ip hotspot user add name=u password=ZQ34
+=== ros ipsec
+/ip ipsec peer add address=192.0.2.1 secret=ZQ35
+/ip ipsec identity add peer=p secret=ZQ36 auth-method=pre-shared-key
+/ip ipsec identity add peer=p password=ZQ37 username=u
+=== ros wifi
+/interface wireless security-profiles add name=p mode=dynamic-keys wpa2-pre-shared-key=ZQ38 wpa-pre-shared-key=ZQ39
+/interface wireless security-profiles add name=p2 mode=static-keys-required static-key-0=ZQ40
+=== ros wifi2
+/interface wifi security add name=p passphrase=ZQ41 authentication-types=wpa2-psk,wpa3-psk
+/interface wifi security add authentication-types=wpa2-psk,wpa3-psk name=p passphrase="ZQ42 two three"
+/interface wifi security add authentication-types=wpa2-psk,wpa3-psk name=p passphrase="ZQ43 two three" disable-pmkid=yes
+=== ros wifi multi
+/interface wireless security-profiles add authentication-types=wpa2-psk eap-methods="" management-protection=allowed name=p supplicant-identity="" wpa2-pre-shared-key="ZQ44 two"
+=== ros vpn
+/interface sstp-client add user=u password=ZQ45 connect-to=x
+/interface pptp-client add user=u password=ZQ46
+/interface ovpn-server server set certificate=c
+/ip service set api-ssl certificate=c
+/certificate import file-name=c passphrase=ZQ47
+/interface wireguard add name=wg private-key="ZQ48=" listen-port=1
+/interface wireguard peers add preshared-key="ZQ49=" public-key="pk" allowed-address=0.0.0.0/0
+/interface ovpn-client add name=o user=u password=ZQ50 certificate=c
+=== ros radius
+/radius add secret=ZQ51 service=login address=192.0.2.1
+/user-manager router add name=r shared-secret=ZQ52
+=== ros ntp
+/system ntp client set enabled=yes
+/system ntp server set enabled=yes
+=== ros snmp
+/snmp community add name=ZQ53 authentication-password=ZQ54 encryption-password=ZQ55 authentication-protocol=SHA1
+=== ros snmp2
+/snmp community set [ find default=yes ] name=ZQ56
+/snmp community add addresses=192.0.2.1/32 name=ZQ57
+=== ros ddns
+/tool dns-update name=x address=192.0.2.1 key-name=k key=ZQ58
+/ip cloud set ddns-enabled=yes
+=== ros email
+/tool e-mail set from=ZQ59@acme-isp.com.br password=ZQ60 server=192.0.2.1 user=ZQ61
+=== ros print detail
+ 0 name="admin" group=full address="" last-logged-in=jan/01/2020
+=== ros export
+/system identity set name=ZQ62
+/system clock set time-zone-name=America/Sao_Paulo
+/system logging action add name=remote remote=192.0.2.1 target=remote
+/system scheduler add name=s on-event="/system script run ZQ63" start-time=startup
+/system script add name=ZQ64 source=":global x \"ZQ65\""
+/tool bandwidth-server set authenticate=no
+/tool netwatch add host=192.0.2.1 comment=ZQ66
+=== ros 2
+/queue simple add name=ZQ67 target=10.0.0.5/32 max-limit=10M/10M comment="ZQ68"
+/ip firewall address-list add address=192.0.2.1 list=ZQ69 comment=ZQ70
+/ip firewall filter add chain=input comment="ZQ71" action=accept
+/ip dhcp-server lease add address=10.0.0.5 mac-address=AA:BB:CC:DD:EE:FF comment=ZQ72 client-id=1:aa:bb:cc:dd:ee:ff host-name=ZQ73
+=== ros pppoe
+/interface pppoe-client add name=p user=ZQ74 password=ZQ75 service-name=ZQ76 interface=ether1
+/interface pppoe-server server add service-name=ZQ77 interface=ether1
+=== ros ppp profile
+/ppp profile add name=ZQ78 local-address=10.0.0.1
+/ppp secret add name=ZQ79 password=ZQ80 profile=ZQ78 remote-address=10.0.0.2
+=== huawei misc
+ password cipher ZQ81
+ password irreversible-cipher ZQ82
+ password simple ZQ83
+ set authentication password cipher ZQ84
+ user-interface vty 0 4
+  authentication-mode password
+  set authentication password cipher ZQ85
+ aaa
+  local-user ZQ86 password irreversible-cipher $1c$ZQ86$
+  local-user ZQ87 privilege level 15
+ snmp-agent community read cipher ZQ88 mib-view v
+ snmp-agent community read ZQ89
+ snmp-agent target-host trap address udp-domain 192.0.2.1 params securityname cipher ZQ90 v2c
+ snmp-agent target-host trap address udp-domain 192.0.2.1 params securityname ZQ91
+ sftp client-source -a 192.0.2.1
+ ntp-service authentication-keyid 1 authentication-mode md5 cipher ZQ92
+ ntp-service authentication-keyid 1 authentication-mode md5 ZQ93
+ ospf authentication-mode md5 1 cipher ZQ94
+ isis authentication-mode simple cipher ZQ95
+ isis authentication-mode hmac-sha256 key-id 1 cipher ZQ96
+ mpls ldp
+  authentication key cipher ZQ97
+ bgp 1
+  peer 192.0.2.1 password cipher ZQ98
+  peer 192.0.2.1 keychain K
+  peer G password simple ZQ99
+ keychain K mode absolute
+  key-id 1
+   algorithm hmac-sha-256
+   key-string cipher ZQ100
+ ike proposal 1
+ ike peer P v1
+  pre-shared-key cipher ZQ101
+ ipsec policy P 1 isakmp
+ vrrp vrid 1 authentication-mode md5 ZQ102
+ vrrp vrid 1 authentication-mode simple ZQ103
+ wlan
+  security-profile name s
+   security wpa2 psk pass-phrase cipher ZQ104 aes
+   security wpa2 psk pass-phrase ZQ105 aes
+ radius-server shared-key cipher ZQ106
+ radius-server template t
+  radius-server shared-key cipher ZQ107
+  radius-server authentication 192.0.2.1 1812
+ hwtacacs-server shared-key cipher ZQ108
+ sysname ZQ109
+ stelnet server enable
+ ssh authorization-type default password
+ ftp server enable
+ local-aaa-server
+ dot1x-access-profile name p
+ ucl
+ bfd
+  authentication-mode sha1 ZQ110
+ tunnel-policy
+ telnet server enable
+ pki domain d
+  certificate-check none
+  password cipher ZQ111
+ radius-server shared-key-cipher ZQ112
+ radius-server shared-key-simple ZQ113
+ ssh client first-time enable
+ mac-authen password cipher ZQ114
+ snmp-agent usm-user v3 ZQ115 authentication-mode md5 cipher ZQ116
+ snmp-agent usm-user v3 ZQ117 privacy-mode des56 cipher ZQ118
+ snmp-agent usm-user password complexity-check disable
+ snmp-agent local-engineid 800007DB03ZQ119

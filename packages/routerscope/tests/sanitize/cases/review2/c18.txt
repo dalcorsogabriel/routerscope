@@ -1,0 +1,129 @@
+=== isakmp key table
+Keyring      Hostname/Address                            Preshared Key
+
+default      192.0.2.1                                     ZQKEY1
+default      203.0.113.0/24                                  ZQKEY2
+=== ikev2 keyring
+IKEv2 keyring name: K
+ peer P:
+   Pre-shared key local: ZQ3
+   Pre-shared key remote: ZQ4
+=== show wlan
+ WLAN Profile Name     : ZQ5
+ SSID                  : ZQ6
+ PSK                   : ZQ7
+ Authentication        : PSK
+ Pre-shared key        : ZQ8
+=== show snmp community
+Community name: ZQ9
+Community Index: ZQ9
+Storage Type: nonVolatile
+Community name (hidden for security reason) = ZQ10
+Community: ZQ11
+=== huawei snmp community
+ Community name:ZQ12
+ Storage type: nonVolatile
+ Community name: ZQ13
+ Group/Access: ro
+=== cisco show snmp community
+Community name: ZQ14
+Community Index: ZQ14
+=== show snmp user
+User name: ZQ15
+Engine ID: 800000090300001122334455
+storage-type: nonvolatile        active
+Authentication Protocol: SHA
+Privacy Protocol: AES128
+Group-name: ZQ16
+=== show snmp user nx
+              SNMP USERS
+User                           Auth   Priv(enforce) Groups
+ZQ17                           md5    des(no)       network-admin
+=== show tacacs nx
+    Tacacs+ server: 192.0.2.1
+    key: ZQ18
+=== show aaa server
+Server group: ZQ19
+  Key: ZQ20
+=== show user
+ User ZQ21 logged in
+=== show ntp keys
+ ntp authentication-key 1 md5 ZQ22
+=== huawei display password
+ Password: ZQ23
+ Current password: ZQ24
+ New password: ZQ25
+=== prompts
+Password: ZQ26
+Enter password: ZQ27
+Enter new password: ZQ28
+Login: ZQUSER29
+login: ZQUSER30
+Username: ZQUSER31
+Username:ZQUSER32
+User Name: ZQUSER33
+Router login: ZQUSER34
+=== prompt pw
+Password:
+ZQ35
+=== sshpass
+sshpass -p ZQ36 ssh x
+sshpass -p 'ZQ37' ssh x
+curl -u ZQUSER38:ZQ38 https://x
+curl --user ZQUSER39:ZQ39 https://x
+wget --password=ZQ40 --user=ZQUSER40 x
+snmpwalk -v2c -c ZQ41 192.0.2.1
+snmpwalk -v3 -u ZQUSER42 -l authPriv -a SHA -A ZQ42 -x AES -X ZQ43 192.0.2.1
+snmpget -c ZQ44 192.0.2.1
+mysql -pZQ45
+expect "password:" send "ZQ46\r"
+=== telnet session
+Trying 192.0.2.1...
+Connected to 192.0.2.1.
+User Access Verification
+Username: ZQUSER47
+Password: ZQ48
+ZQHOST49>enable
+Password: ZQ50
+=== ssh -p
+ssh -l ZQUSER51 192.0.2.1
+ssh ZQUSER52@192.0.2.1
+ssh ZQUSER53@router.acme-isp.com.br -p 22
+=== auth line
+Authorization: Basic ZQ54ABCDEFGH
+Cookie: session=ZQ55
+X-Auth-Token: ZQ56
+Set-Cookie: sid=ZQ57; Path=/
+=== env
+export AWS_SECRET_ACCESS_KEY=ZQ58
+SECRET_ACCESS_KEY=ZQ59
+ACCESS_KEY_ID=ZQ60
+client-secret ZQ61
+=== uuid
+ session-id: ZQ62
+=== cisco show run
+ snmp-server enable traps
+ ip http secure-server
+ crypto key generate rsa
+ license smart token ZQ63
+ license udi pid ASR1002-X sn ZQ64ABC1
+ license boot level adventerprise
+ license smart enable
+ call-home
+  profile "CiscoTAC-1"
+   destination address http https://tools.cisco.com/its/service/oddce/services/DDCEService
+   source-interface Lo0
+  contact-email-addr ZQ65@acme-isp.com.br
+  phone-number +5511999999999
+  street-address ZQ66 street
+  customer-id ZQ67
+  contract-id ZQ68
+  site-id ZQ69
+=== cisco sdwan
+ system
+  host-name ZQ70
+  system-ip 192.0.2.1
+  site-id 100
+  organization-name ZQ71
+  vbond ZQ72.acme-isp.com.br
+  sp-organization-name ZQ73

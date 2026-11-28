@@ -2,3 +2,5 @@
 *.ps1 text eol=crlf
 # Raw device output must not be normalized
 fixtures/** -text
+# Probe corpus with deliberate CRLF and lone CR line endings
+packages/routerscope/tests/sanitize/cases/review2/** -text

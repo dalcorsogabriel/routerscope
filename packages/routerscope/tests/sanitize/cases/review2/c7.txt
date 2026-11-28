@@ -1,0 +1,95 @@
+=== junos lldp
+Local Interface    Parent Interface    Chassis Id          Port info          System Name
+ge-0/0/0           -                   aa:bb:cc:dd:ee:01   ge-0/0/1           ZQNEIGH1
+=== junos lldp2
+LLDP Neighbor Information:
+Local Information:
+Index: 1  Time to live: 120   Time mark: Mon  Age: 2 secs
+Local Interface    : ge-0/0/0
+Chassis ID         : aa:bb:cc:dd:ee:01
+System name        : ZQNEIGH2
+=== cdp detail
+Device ID: ZQNEIGH3
+Entry address(es): 
+  IP address: 10.1.1.1
+Platform: cisco WS-C3750,  Capabilities: Switch IGMP
+=== cdp table
+Device ID        Local Intrfce     Holdtme    Capability  Platform  Port ID
+ZQNEIGH4         Gig 0/1           150        S I         WS-C3750  Gig 0/2
+ZQNEIGH5.acme-isp.net.br
+                 Gig 0/3           150        S I         WS-C3750  Gig 0/4
+=== lldp ios table
+Device ID           Local Intf     Hold-time  Capability      Port ID
+ZQNEIGH6            Gi0/1          120        R               Gi0/2
+=== isis nei
+System Id      Type Interface   IP Address      State Holdtime Circuit Id
+ZQNEIGH7       L2   Gi0/0/0     10.1.1.1        Up    26       ZQNEIGH7.01
+=== isis host
+Level  System ID      Dynamic Hostname  (notag)
+ 2     0000.0000.0001 ZQNEIGH8
+=== xr isis
+IS-IS 1 neighbors:
+System Id      Interface        SNPA           State Holdtime Type IETF-NSF
+ZQNEIGH9       Gi0/0/0/0        *PtoP*         Up    26       L2   Capable
+=== ospf huawei
+ Router ID: 192.0.2.1  Peer: ZQ
+=== huawei lldp
+Local Intf   Neighbor Dev                    Neighbor Intf   Exptime(s)
+GE0/0/1      ZQNEIGH10                       GE0/0/2         101
+=== huawei isis
+ Name: ZQNEIGH11  
+=== bgp summary descr
+Neighbor        V    AS MsgRcvd MsgSent   TblVer  InQ OutQ Up/Down  State/PfxRcd
+10.1.1.1        4 15169     100     100       10    0    0 1d00h           5
+=== ospf nei
+Neighbor ID     Pri   State           Dead Time   Address         Interface
+198.51.100.8           1   FULL/DR         00:00:33    10.1.1.1        Gi0/1
+=== sros lldp
+Lcl Port   Scope     Remote Chassis ID        Index   Remote Port   Remote Sys Name
+1/1/1      nearest-bridge   aa:bb:cc:dd:ee:01  1   1/1/2   ZQNEIGH12
+=== bfd
+=== ros neighbor
+ # INTERFACE ADDRESS MAC-ADDRESS IDENTITY PLATFORM VERSION BOARD
+ 0 ether1 10.1.1.1 AA:BB:CC:DD:EE:01 ZQNEIGH13 MikroTik 7.1 RB
+=== ros neighbor2
+Flags: 
+ 0 interface=ether1 address=10.1.1.1 mac-address=AA:BB:CC:DD:EE:01 identity="ZQNEIGH14" platform=MikroTik
+=== ros dhcp
+ 0 address=10.1.1.1 mac-address=AA:BB:CC:DD:EE:01 host-name="ZQCLIENT15" client-id=1:aa:bb
+=== dhcp ios
+IP address       Client-ID/              Lease expiration        Type
+10.1.1.2         0100.aabb.ccdd.ee       Mar 02 2020 03:00 AM    Automatic
+=== arp
+Internet  10.1.1.1  10  aabb.ccdd.ee01  ARPA  Vlan1
+=== dns
+ip host ZQ16 192.0.2.1
+ip name-server 198.51.100.8
+ip domain name ZQ17corp
+ip domain-name ZQ18corp
+ip domain name ZQ19.acme-isp.com.br
+domain ZQ20corp
+=== huawei sysname ha
+sysname ZQ21
+ set device name ZQ22
+=== ros dns
+/ip dns static add name=ZQ23 address=192.0.2.1
+/ip dns static add name=ZQ24.acme-isp.com.br address=192.0.2.1
+/ip dhcp-server network add domain=ZQ25 address=192.0.2.0/24
+/ip dhcp-client add host-name=ZQ26
+=== ssh cmd
+ssh -l ZQ27 192.0.2.1
+telnet 192.0.2.1
+copy tftp://ZQ28@192.0.2.1/x flash:
+copy scp://ZQ29:ZQ30@192.0.2.1/x
+ftp://ZQ31:ZQ32@host/x
+=== curl
+https://ZQ33:ZQ34@api.x.com/x
+https://ZQ35@api.x.com/x
+=== peer sdesc
+ neighbor 192.0.2.1 description ZQ36
+ neighbor 192.0.2.1 peer-group ZQ37
+ neighbor ZQ37 peer-group
+=== community list
+ip community-list standard ZQ38 permit 100:1
+route-map ZQ39 permit 10
+ip prefix-list ZQ40 seq 5 permit 192.0.2.0/24
