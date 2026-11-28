@@ -49,10 +49,8 @@ Feature branch → small Conventional Commits → PR to `main` (even solo) → C
 - Importers keep content byte-exact as found (Oxidized/RANCID headers included); time comes from log stamps, then headers, then file mtime, never naive.
 
 ## Current state
-Phase 1 Steps 1–3 merged: three libs, model + plugin registry, SQLite/FTS5 store with redaction, ingestion, importers (session logs, paste, drop folder, Oxidized, RANCID), config tree parsers + `parse_config` and five state-command parsers for all seven vendors, fixture sanitizer + `--check` in CI (synthetic test data marked with `.sanitize-synthetic`), semantic/config diff (PRs #100–#110). Search service (#36) is on `feat/search`, fixing review findings (query plans for combined filters, Unicode folding, query timeout). Repo is public.
-
+v0.1 is usable end to end from a clone (PRs #100–#116): three libs, model + plugin registry, SQLite/FTS5 store with redaction, importers (session logs, paste, drop folder, Oxidized, RANCID), config + state-command parsers for all seven vendors (vendor detected from config syntax too), semantic/config diff, search (query language, 100 MB p95 37 ms), CLI `routerscope` (#37) and local web UI `routerscope ui` (#38). Verified by a fresh-clone install with `uv tool install` and a CLI + browser walkthrough. **Waiting for the maintainer's hands-on test.**
 ## Next steps
-1. Merge search (#36), then CLI (#37), minimal UI (#38, ADR 0004), benchmarks incl. the 1 GB search target (#40), support matrix (#41), release (#42). Wire `routerscope.sanitize.redact_secrets` as the app's default redactor in the CLI.
-2. When v0.1 is usable end to end, tell the maintainer it is ready for a hands-on test as a real user, with a short step-by-step test script (install, import, search, diff). Fix what they find before tagging v0.1.0.
+1. Maintainer hands-on test (script given in chat on 2026-11-28); fix what they find before tagging v0.1.0.
+2. Benchmarks incl. the 1 GB search target (#40), support matrix (#41), release (#42, ADR on release tooling; ask before publishing to PyPI — the four names are unregistered, reserve them at release).
 3. Ask the maintainer for real device outputs via `contexto/`; sanitize before committing.
-4. ADR pending: release tooling.
