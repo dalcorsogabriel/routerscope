@@ -10,7 +10,7 @@ a time so any size fits, then measures a mix of queries through ``routerscope.se
 Only documentation address ranges (RFC 5737, RFC 3849), documentation AS numbers (RFC 5398)
 and the documentation MAC range (RFC 7042) are generated; there is no real device data.
 
-``--size-mb`` is the amount of raw text generated (the database file is roughly 3x larger).
+``--size-mb`` is the amount of raw text generated (the database file is roughly 15x larger).
 Latency is wall-clock per ``search()`` call (query parsing, SQL, highlighting) with a warm
 page cache; ``--cold`` is not attempted. Numbers depend on the machine, so always report the
 machine and the size with them.
@@ -256,6 +256,14 @@ def build_queries(s: Samples, rng: random.Random) -> dict[str, Callable[[], str]
         "cmd": lambda: f"{pick(s.asns)} cmd:show",
         "history": lambda: f"{pick(s.descriptions)} history:yes",
         "ip+asn": lambda: f"ip:{pick(s.prefixes)} asn:{pick(s.asns)}",
+        "ip+mac": lambda: f"ip:{pick(s.prefixes)} mac:{pick(s.macs)}",
+        "ip+ip": lambda: f"ip:{pick(s.prefixes)} ip:{pick(s.ips)}",
+        "ip+community": lambda: f"ip:{pick(s.prefixes)} community:{pick(s.communities)}",
+        "covers+mac": lambda: f"covers:{pick(s.ips)} mac:{pick(s.macs)}",
+        "mac+asn": lambda: f"mac:{pick(s.macs)} asn:{pick(s.asns)}",
+        "empty ip+mac": lambda: f"ip:{pick(s.prefixes)} mac:aabb.ccdd.eeff",
+        "missing asn": lambda: f"ip:{pick(s.prefixes)} asn:64999",
+        "missing text": lambda: f"ip:{pick(s.prefixes)} zz-no-such-text-zz",
         "since": lambda: f"{pick(s.descriptions)} since:30d",
         "negation": lambda: f"{pick(s.descriptions)} -acme",
         "short term": lambda: "ge device:" + pick(s.devices),

@@ -274,8 +274,11 @@ def _fold_char(char: str) -> str:
     return term[0] if len(term) == 3 else char
 
 
-def _fold(text: str) -> str:
-    """``text`` folded like the FTS5 trigram index (ASCII lower-cased, others per character)."""
+def fold_text(text: str) -> str:
+    """``text`` folded like the FTS5 trigram index (ASCII lower-cased, others per character).
+
+    The result has the same number of characters, so offsets carry over to ``text``.
+    """
     if text.isascii():
         return text.lower()
     return "".join(_fold_char(c) if not c.isascii() else c.lower() for c in text)
@@ -283,7 +286,7 @@ def _fold(text: str) -> str:
 
 def _contains(line: str | None, term: str | None) -> int:
     """SQL function ``rs_contains(line, term)``: substring match with the index's folding."""
-    return int(line is not None and term is not None and _fold(term) in _fold(line))
+    return int(line is not None and term is not None and fold_text(term) in fold_text(line))
 
 
 def _like_pattern(text: str) -> str:

@@ -345,3 +345,14 @@ def test_since_after_until_is_an_error() -> None:
     with pytest.raises(QueryError, match="since is later than until"):
         parse_query("x since:2026-02-01 until:2026-01-01", now=NOW)
     parse_query("x since:2026-01-01 until:2026-01-01", now=NOW)
+
+
+@pytest.mark.parametrize("term", ["straße", "café", "ÉCOLE", "xİy", "ﬁbre", "σίσυφοσ", "МИР", "É"])
+def test_text_hits_on_non_ascii_lines_are_highlighted(term: str) -> None:
+    with make() as s:
+        add(s, "\n".join(FOLD_LINES), "R1", "cisco_ios")
+        hits = search(s, term).hits
+        assert hits
+        for hit in hits:
+            assert hit.spans
+            assert all(hit.text[x.start : x.end] for x in hit.spans)

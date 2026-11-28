@@ -25,6 +25,7 @@ from routerscope.storage import (
     Store,
 )
 from routerscope.storage.extract import extract_interfaces
+from routerscope.storage.store import fold_text
 
 __all__ = [
     "MAX_HIGHLIGHT_LINE",
@@ -214,8 +215,12 @@ def highlight(text: str, query: Query, vendor: str | None = None) -> tuple[Span,
     if len(text) > MAX_HIGHLIGHT_LINE:
         return ()
     found: list[Span] = []
+    folded = fold_text(text)  # same length as text; matches what the index and filters match
     for term in query.text:
-        found += [Span(m.start(), m.end(), "text") for m in re.finditer(re.escape(term), text, _I)]
+        found += [
+            Span(m.start(), m.end(), "text")
+            for m in re.finditer(re.escape(fold_text(term)), folded)
+        ]
     if query.ips:
         for ip in find_ips(text):
             if any(_ip_matches(ip.network, f) for f in query.ips):

@@ -11,4 +11,4 @@ uv run python benchmarks/search_bench.py --size-mb 100 --db bench.db
 uv run python benchmarks/search_bench.py --size-mb 100 --db bench.db --reuse   # query again, no regeneration
 ```
 
-`--size-mb` is raw text; the database is several times larger. Generation is the slow part (it goes through the normal import path), so any size works but large ones take a long time. The report lists p50/p95/p99 per query type and for the whole mix, and the exit status is non-zero when the mix p95 exceeds `--target-ms` (default 100). Numbers and the machine they were measured on are in `docs/search.md`.
+`--size-mb` is raw text; the database is about 15 times larger. Generation is the slow part (it goes through the normal import path), so any size works but large ones take a long time. The report lists p50/p95/p99 per query type and for the whole mix, and the exit status is non-zero when the mix p95 exceeds `--target-ms` (default 100). Numbers and the machine they were measured on are in `docs/search.md`.
