@@ -1,0 +1,10 @@
+platform: Cisco ASR 9000
+os_version: IOS XR 7.7.2
+command: show ipv4 interface brief
+mode: terminal length 0
+provenance: reconstructed
+notes: >-
+  Output reconstructed from the documented IOS-XR `show ipv4 interface brief`
+  table layout (no device was available), then verified with
+  tools/sanitize_fixture.py --check (clean) and reviewed by hand. Addresses use
+  documentation ranges; the CUST1 VRF name is neutral.
