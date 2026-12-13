@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<meta name="csrf-token" content="{{ csrf_token }}">
 <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "includeIndicatorStyles": false, "historyCacheSize": 0, "selfRequestsOnly": true}'>
 <title>{% block title %}routerscope{% endblock %}</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
@@ -11,12 +12,13 @@
 <script src="/static/htmx.min.js" defer></script>
 <script src="/static/app.js" defer></script>
 </head>
-<body>
+<body hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
 <header class="top">
   <a class="brand" href="/">routerscope</a>
   <nav>
     <a href="/">Search</a>
     <a href="/devices">Devices</a>
+    <a href="/import">Import</a>
   </nav>
   {% block searchform %}
   <form class="search" action="/" method="get" role="search">
@@ -28,6 +30,6 @@
 <main>
 {% block content %}{% endblock %}
 </main>
-<footer>Local and read-only. Nothing leaves this machine.</footer>
+<footer>Local-first: nothing leaves this machine. Secrets are redacted before anything is stored.</footer>
 </body>
 </html>

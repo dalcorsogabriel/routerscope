@@ -1,0 +1,50 @@
+<section class="import-result" aria-live="polite">
+  {% if view.problems %}
+  <h3>Imported, with problems</h3>
+  {% elif view.stored %}
+  <h3>Imported</h3>
+  {% else %}
+  <h3>Nothing was stored</h3>
+  {% endif %}
+  <p class="totals">
+    <strong>{{ view.stored }}</strong> stored &middot; <strong>{{ view.parsed }}</strong> parsed &middot;
+    <strong>{{ view.skipped }}</strong> skipped &middot; <strong>{{ view.problems }}</strong> {{ "problem" if view.problems == 1 else "problems" }}
+  </p>
+  {% if view.sample %}
+  <p class="hint">This is sample data: invented devices that stay in the database like anything else. To start clean, use a new database file (<code>routerscope --db PATH ui</code>).</p>
+  {% endif %}
+  <table class="grid">
+    <thead><tr><th>Source</th><th>Result</th></tr></thead>
+    <tbody>
+    {% for report in view.reports %}
+      <tr>
+        <td class="text">{{ report.source }}</td>
+        <td>
+          {% if report.skipped %}
+          <span class="status skipped">skipped</span> {{ report.skipped }}
+          {% elif report.stored %}
+          <span class="status ok">stored {{ report.stored }}</span>, parsed {{ report.parsed }}
+          {% elif not report.errors %}
+          <span class="status skipped">nothing to store</span>
+          {% endif %}
+          {% for message in report.errors %}
+          <div class="status error-line">{{ message }}</div>
+          {% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if view.devices %}
+  <h3>Devices found</h3>
+  <ul class="devices">
+    {% for device in view.devices %}
+    <li><a href="{{ snapshot_url(device.snapshot_id) }}">{{ device.hostname }}</a> &middot; <a href="/?q=device%3A{{ device.hostname|urlq }}">search</a> &middot; <a href="/devices/{{ device.hostname|urlq }}/diff">diff</a></li>
+    {% endfor %}
+    {% if view.more_devices %}<li class="hint">and {{ view.more_devices }} more on the <a href="/devices">devices page</a></li>{% endif %}
+  </ul>
+  {% endif %}
+  {% if view.stored %}
+  <p><a href="/">Search what you imported</a> &middot; <a href="/devices">All devices</a></p>
+  {% endif %}
+</section>
