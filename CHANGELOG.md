@@ -24,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `asn:` also finds peers in BGP summary tables and AS paths: ASNs of parsed BGP peers are indexed at their lines, and `AS path:` lists are extracted.
 
 ### Fixed
+- The fixture sanitizer now remaps (and `--check` flags) the AS number on the continuation line of a BGP peer row whose long IPv6 address wrapped, for IOS/XE, IOS-XR, VRP, Junos and OcNOS.
 - Plain configuration files of Cisco IOS/IOS-XE, IOS-XR, Huawei VRP, OcNOS and Junos are now recognised by their syntax, so they are parsed on import.
 - Nokia SR OS MD-CLI configs (braces and flat) are no longer skipped when importing a folder, and Nokia `system name` and indented VRP `sysname` set the device hostname.
 - Huawei VRP `display current-configuration` header lines no longer hide the `sysname`.
