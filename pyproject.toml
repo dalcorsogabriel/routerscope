@@ -36,6 +36,11 @@ dev = [
 docs = [
     "mkdocs-material>=9.5",
 ]
+# Build-time only (GPL with the bootloader exception); never a runtime dependency.
+packaging = [
+    "routerscope",
+    "pyinstaller==6.22.3",
+]
 
 [tool.ruff]
 line-length = 100

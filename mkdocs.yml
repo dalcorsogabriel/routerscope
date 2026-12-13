@@ -24,6 +24,7 @@ markdown_extensions:
   - pymdownx.superfences
 nav:
   - Home: index.md
+  - Install: install.md
   - Architecture: architecture.md
   - Storage: storage.md
   - Search: search.md
@@ -43,6 +44,7 @@ nav:
       - decisions/0003-config-tree-parser.md
       - decisions/0004-web-ui-htmx.md
       - decisions/0005-ui-import-write-path.md
+      - decisions/0006-desktop-launcher-and-builds.md
   - Plans:
       - plans/v0.1.md
   - Project brief: PROJECT_BRIEF.md

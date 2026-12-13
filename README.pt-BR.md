@@ -18,7 +18,9 @@ Engenheiros de rede perdem minutos todo dia rolando histórico de terminal, dand
 
 ## Início rápido
 
-Ainda não está no PyPI: instale a partir de um clone deste repositório (Python 3.12+).
+**Sem precisar de Python:** baixe o app de desktop experimental e sem assinatura (Windows, macOS, Linux) e dê dois cliques em `routerscope-app`; veja [docs/install.md](docs/install.md) (em inglês).
+
+Ou pelo código-fonte. Ainda não está no PyPI: instale a partir de um clone deste repositório (Python 3.12+).
 
 ```sh
 git clone https://github.com/dalcorsogabriel/routerscope && cd routerscope
