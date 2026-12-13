@@ -49,8 +49,10 @@ Feature branch → small Conventional Commits → PR to `main` (even solo) → C
 - Importers keep content byte-exact as found (Oxidized/RANCID headers included); time comes from log stamps, then headers, then file mtime, never naive.
 
 ## Current state
-v0.1 is usable end to end from a clone (PRs #100–#116): three libs, model + plugin registry, SQLite/FTS5 store with redaction, importers (session logs, paste, drop folder, Oxidized, RANCID), config + state-command parsers for all seven vendors (vendor detected from config syntax too), semantic/config diff, search (query language, 100 MB p95 37 ms), CLI `routerscope` (#37) and local web UI `routerscope ui` (#38). Verified by a fresh-clone install with `uv tool install` and a CLI + browser walkthrough. **Waiting for the maintainer's hands-on test.**
+v0.1 is usable end to end as a desktop app (PRs #100–#123): libs, store with redaction, importers, parsers for seven vendors, diff, search, CLI, web UI with import from the browser (drop/pick/paste, sample data, CSRF-guarded write path) and a launcher with PyInstaller builds (Windows Inno Setup installer, macOS/Linux tar.gz) from `build-apps.yml` (artifacts only, no Release). Installer tested on Windows: install, first run, samples, upload, search, uninstall. On 2026-12-13 the installer was copied to the maintainer's Downloads folder for the hands-on test. **Waiting for the maintainer's test.**
 ## Next steps
-1. Maintainer hands-on test (script given in chat on 2026-11-28); fix what they find before tagging v0.1.0.
-2. Benchmarks incl. the 1 GB search target (#40), support matrix (#41), release (#42, ADR on release tooling; ask before publishing to PyPI — the four names are unregistered, reserve them at release).
-3. Ask the maintainer for real device outputs via `contexto/`; sanitize before committing.
+1. Maintainer hands-on test with the installer (click-based script given in chat on 2026-12-13); fix what they find before tagging v0.1.0.
+2. UX gaps seen in the app test: "remove sample data" (the store has no delete API; the UI tells people to use a new DB file, which an app user cannot do), a quit action / tray so the console window is not needed (ADR 0006), time-zone and vendor override on the upload form.
+3. Contributions: #118 waits for the author to drop `fixtures/` (reconstructed output); #119 was closed by its author, invited to reopen. `fixtures/` only takes real captures; reconstructed output goes to `packages/routerscope/tests/data/`.
+4. Benchmarks incl. 1 GB (#40), support matrix (#41), release (#42: ADR on release tooling, GitHub Release with the installers, code signing; ask before publishing to PyPI — the four names are unregistered).
+5. Wall-clock tests (`sanitize/test_performance.py`, `vendors/test_config_detection.py`) fail when the machine is busy; consider relative bounds.
