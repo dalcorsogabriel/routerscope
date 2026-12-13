@@ -21,11 +21,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Command line `routerscope` (Typer, `python -m routerscope`): `import`, `watch`, `search`, `locate`, `show`, `diff`, `changes`, `devices`, `history`, `version`, with `--json` everywhere, a per-user database and always-on secret redaction; `Store.find_snapshot_ids` for short snapshot ids (#37).
 - ADR 0004: the web UI is server-rendered with FastAPI, Jinja2 and vendored HTMX (no Node.js toolchain).
 - Local web UI (`routerscope ui`): search as you type, snapshot view with line anchors and device history, semantic and config diff, device list, read-only JSON API; loopback only, Host check, strict CSP, vendored htmx 2.0.11 (#38).
+- Web UI import: an "Import" page takes dropped or chosen files, a folder or pasted text and shows what was stored, parsed or skipped per file, with links to the devices found; an empty database shows a friendly first-run screen with a "Try it with sample data" button (synthetic data for seven vendors, two versions of one device and a session log, packaged as `routerscope/samples/`). `routerscope ui` now creates a missing database. The write path (`POST /import/...`) is guarded by a per-app CSRF token, `Origin` and `Sec-Fetch-Site` checks, size limits (50 MB per file, 200 MB and 500 files per request) and is disabled with `--allow-remote`; ADR 0005. New runtime dependency `python-multipart` (Apache-2.0).
 - `asn:` also finds peers in BGP summary tables and AS paths: ASNs of parsed BGP peers are indexed at their lines, and `AS path:` lists are extracted.
 - Desktop launcher `routerscope-app` (`python -m routerscope.app`): creates the per-user database, picks a free loopback port, opens the browser when the server is ready, single instance per database, startup errors in a native message box and a log file (ADR 0006).
 - Standalone apps (PyInstaller one-folder, unsigned): Windows zip and Inno Setup installer, macOS arm64 and Linux x64 tar.gz, built and smoke-tested by the `Build apps` workflow; `packaging/build.py` builds them locally. New `docs/install.md`.
 
+### Changed
+- The file, folder and paste import logic moved from the CLI into `routerscope.services.importing`, shared by the CLI and the web UI; behaviour is unchanged.
+
 ### Fixed
+- The fixture sanitizer now remaps (and `--check` flags) the AS number on the continuation line of a BGP peer row whose long IPv6 address wrapped, for IOS/XE, IOS-XR, VRP, Junos and OcNOS.
 - Plain configuration files of Cisco IOS/IOS-XE, IOS-XR, Huawei VRP, OcNOS and Junos are now recognised by their syntax, so they are parsed on import.
 - Nokia SR OS MD-CLI configs (braces and flat) are no longer skipped when importing a folder, and Nokia `system name` and indented VRP `sysname` set the device hostname.
 - Huawei VRP `display current-configuration` header lines no longer hide the `sysname`.

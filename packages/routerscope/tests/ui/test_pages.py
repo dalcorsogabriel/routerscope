@@ -328,12 +328,21 @@ def _routes(router: object) -> list[object]:
     return out
 
 
-def test_every_route_is_get_only(client: TestClient) -> None:
+POST_ROUTES = {"/import/files", "/import/paste", "/import/samples"}
+"""The only routes that write: the import endpoints (see test_import_security.py)."""
+
+
+def test_every_route_is_get_only_except_the_import_endpoints(client: TestClient) -> None:
     routes = _routes(client.app.router)  # type: ignore[attr-defined]
-    methods = [getattr(r, "methods", None) for r in routes]
     assert len(routes) >= 9
-    for route, found in zip(routes, methods, strict=True):
-        assert found is None or set(found) <= {"GET", "HEAD"}, route
+    writing: set[str] = set()
+    for route in routes:
+        found = getattr(route, "methods", None)
+        if found is None or set(found) <= {"GET", "HEAD"}:
+            continue
+        assert set(found) == {"POST"}, route
+        writing.add(getattr(route, "path", ""))
+    assert writing == POST_ROUTES
 
 
 def test_unexpected_error_is_a_clean_500(db_path, monkeypatch: pytest.MonkeyPatch) -> None:

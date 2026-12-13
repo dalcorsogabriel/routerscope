@@ -10,6 +10,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -142,6 +143,28 @@ def smoke(folder: Path) -> None:
                 conn.request("GET", asset)
                 assert conn.getresponse().status == 200, f"{asset} not served"
                 conn.close()
+            # import from the browser path: sample data through the guarded POST (uploads need
+            # python-multipart and the packaged samples, both easy to lose when freezing)
+            token = re.search(r'<meta name="csrf-token" content="([^"]+)"', body)
+            assert token, "no CSRF token on the home page"
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+            conn.request(
+                "POST",
+                "/import/samples",
+                headers={
+                    "X-CSRF-Token": token.group(1),
+                    "Origin": f"http://127.0.0.1:{port}",
+                    "Sec-Fetch-Site": "same-origin",
+                    "HX-Request": "true",
+                },
+            )
+            reply = conn.getresponse()
+            page = reply.read().decode("utf-8", "replace")
+            conn.close()
+            assert reply.status == 200, f"sample import failed: {reply.status} {page[:300]}"
+            out = _run([cli, "--db", str(launcher_db), "devices", "--json"], env)
+            assert '"PE1"' in out and '"XR1"' in out, f"samples not imported: {out[:300]}"
+            print("sample data imported through the browser endpoint")
             out = _run([app, "--db", str(launcher_db), "--no-browser"], env, timeout=60)
             assert "already running" in out, "second launch did not find the running instance"
         finally:

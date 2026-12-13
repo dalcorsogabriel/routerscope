@@ -1,4 +1,7 @@
-"""The HTML pages (GET only): search, snapshot view, diffs, device list."""
+"""The HTML pages (GET only): search, snapshot view, diffs, device list.
+
+The import endpoints are in ``ui/imports.py``.
+"""
 
 from __future__ import annotations
 
@@ -121,8 +124,11 @@ def index(
         "searched": False,
         "next_url": None,
         "prev_url": None,
+        "empty": False,
     }
     status = 200
+    if not q.strip() and not _is_htmx(request):
+        context["empty"] = store.is_empty()
     if q.strip():
         context["searched"] = True
         try:

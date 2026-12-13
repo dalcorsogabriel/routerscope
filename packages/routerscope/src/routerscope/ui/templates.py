@@ -97,7 +97,13 @@ def render(
     request: Request, name: str, context: dict[str, Any] | None = None, *, status: int = 200
 ) -> Response:
     """Render a template to an HTML response."""
-    return TEMPLATES.TemplateResponse(request, name, context or {}, status_code=status)
+    values: dict[str, Any] = {
+        # every page carries the token that its POST requests must send (see api/writes.py)
+        "csrf_token": getattr(request.app.state, "csrf_token", ""),
+        "imports_enabled": getattr(request.app.state, "imports_enabled", False),
+        **(context or {}),
+    }
+    return TEMPLATES.TemplateResponse(request, name, values, status_code=status)
 
 
 def render_error(request: Request, status: int, message: str) -> Response:

@@ -145,6 +145,8 @@ def scan(
             raw.append(Finding("email", ln, col, m.group()))
     for kind, offset, value, detail in all_hits(text) if heuristics else ():
         ln, col = where(offset)
+        if kind == "asn" and any(f.kind == "asn" and (f.line, f.column) == (ln, col) for f in raw):
+            continue  # the sanitizer's own detector already reported it
         raw.append(Finding(kind, ln, col, value, detail))
     raw.sort(key=lambda f: (f.line, f.column, f.kind))
     return [f for f in raw if not _allowed(f.text, allowed)]

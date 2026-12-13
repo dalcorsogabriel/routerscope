@@ -1,0 +1,14 @@
+<section id="empty-state" class="empty">
+  <h2>Nothing here yet</h2>
+  <p>Import your router configs and terminal session logs, then search everything at once and see what changed between versions.</p>
+  {% if imports_enabled %}
+  <p class="actions">
+    <a class="button primary" href="/import">Import files</a>
+    <button type="button" class="button" hx-post="/import/samples" hx-target="#empty-state" hx-swap="outerHTML" hx-indicator="#sample-busy">Try it with sample data</button>
+    <span id="sample-busy" class="busy" aria-hidden="true">importing...</span>
+  </p>
+  <p class="hint">The sample data is invented: seven vendors, two versions of one device and one session log.</p>
+  {% else %}
+  <p class="hint">Importing from the browser is off because this server is open to the network. On the machine that runs it, use <code>routerscope import PATH</code>.</p>
+  {% endif %}
+</section>

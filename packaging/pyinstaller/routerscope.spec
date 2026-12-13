@@ -10,9 +10,10 @@ here = Path(SPECPATH)  # noqa: F821
 # Vendor plugins are found through importlib.metadata entry points and imported by name, so
 # PyInstaller cannot see them: ship every submodule and the dist-info (entry_points.txt).
 hiddenimports = []
-for name in ("routerscope", "netcmd_safety", "netprompt", "netaddr_search", "uvicorn"):
+# python_multipart is imported lazily by FastAPI only when a form/upload route is used
+for name in ("routerscope", "netcmd_safety", "netprompt", "netaddr_search", "uvicorn", "python_multipart"):
     hiddenimports += collect_submodules(name)
-datas = collect_data_files("routerscope")  # ui/templates and ui/static
+datas = collect_data_files("routerscope")  # ui/templates, ui/static and samples/
 for dist in ("routerscope", "netcmd-safety", "netprompt", "netaddr-search"):
     datas += copy_metadata(dist)
 excludes = ["tkinter", "pytest", "hypothesis", "playwright", "mypy", "ruff"]

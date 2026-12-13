@@ -815,6 +815,11 @@ class Store:
         return None if row is None else self._to_snapshot(row)
 
     @_serialized
+    def is_empty(self) -> bool:
+        """True if nothing has been stored yet."""
+        return self._conn.execute("SELECT 1 FROM observations LIMIT 1").fetchone() is None
+
+    @_serialized
     def devices(self) -> list[DeviceSummary]:
         """Every hostname seen, with its latest known vendor and observation span."""
         rows = self._conn.execute(

@@ -25,6 +25,7 @@ import threading
 import time
 import webbrowser
 from collections.abc import Sequence
+from importlib import resources
 from pathlib import Path
 
 from routerscope import __version__
@@ -284,19 +285,19 @@ def _open_browser(url: str) -> None:
 
 def prepare_db(db: Path) -> None:
     """Create the database file (private to the user) and its folder when missing."""
-    from routerscope.cli._common import _create_private
+    from routerscope.storage import create_private_file
 
     if db.is_dir():
         raise AppError(f"{db} is a directory, not a database file")
     if not db.exists():
         try:
-            _create_private(db)
+            create_private_file(db)
         except OSError as exc:
             raise AppError(f"cannot create the database at {db}: {exc.strerror or exc}") from exc
 
 
 def self_check() -> list[str]:
-    """Problems that would make the app unusable (empty when fine): plugins, templates, assets."""
+    """Problems that make the app unusable (empty when fine): plugins, package data, uploads."""
     from routerscope.ui.templates import UI_DIR
     from routerscope.vendors import all_plugins
 
@@ -307,6 +308,12 @@ def self_check() -> list[str]:
     for rel in ("templates/base.html", "static/htmx.min.js", "static/app.css"):
         if not (UI_DIR / rel).is_file():
             problems.append(f"missing package data: ui/{rel}")
+    if not (resources.files("routerscope") / "samples" / "ios-pe1-v1.cfg").is_file():
+        problems.append("missing package data: samples/")
+    try:
+        import python_multipart  # noqa: F401  (FastAPI needs it for uploads)
+    except ImportError:
+        problems.append("missing python-multipart: importing from the browser would fail")
     print(f"routerscope {__version__}; vendors: {', '.join(vendors)}")
     return problems
 

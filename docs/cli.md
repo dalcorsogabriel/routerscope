@@ -295,7 +295,8 @@ importer`. `--json`: `{"device": "PE1", "versions": [{"id", "hostname", "vendor"
 routerscope ui [--port 8765] [--host 127.0.0.1] [--no-browser] [--allow-remote]
 ```
 
-Serves the local web UI (search, results, history, diff) on `http://127.0.0.1:8765/` until Ctrl+C
-and opens a browser tab. It never writes to the database and needs one to exist. A non-loopback
-`--host` is refused unless `--allow-remote` is given: the UI has no login. Exit code 2 when the
-database is missing or the port cannot be opened. See [Web UI](ui.md).
+Serves the local web UI (import, search, results, history, diff) on `http://127.0.0.1:8765/` until
+Ctrl+C and opens a browser tab. A missing database is created, so a first run can import from the
+browser. Only the import page writes to it. A non-loopback `--host` is refused unless
+`--allow-remote` is given: the UI has no login, so browser imports are switched off in that mode.
+Exit code 2 when the port cannot be opened. See [Web UI](ui.md).

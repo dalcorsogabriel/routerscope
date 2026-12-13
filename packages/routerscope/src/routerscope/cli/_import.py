@@ -3,17 +3,13 @@
 from __future__ import annotations
 
 import json as jsonlib
-import os
 import sys
 import threading
-from collections.abc import Iterator
-from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
-import netprompt
 import typer
 
 from routerscope.capture.importers import (
@@ -22,19 +18,9 @@ from routerscope.capture.importers import (
     ImportError_,
     ImportItem,
     OxidizedImporter,
-    PasteImporter,
     RancidImporter,
 )
-from routerscope.capture.importers._common import (
-    config_hostname,
-    decode_bytes,
-    looks_like_config,
-)
-from routerscope.capture.importers.session_log import (
-    parse_session_log,
-    read_log_file,
-    session_items,
-)
+from routerscope.capture.importers._common import decode_bytes
 from routerscope.cli._common import (
     EXIT_CHANGES,
     CliError,
@@ -43,12 +29,18 @@ from routerscope.cli._common import (
     parse_tz,
     parse_when,
 )
-from routerscope.model import Source
 from routerscope.model.provenance import SnapshotKind
+from routerscope.services.importing import (
+    ImportOptionError,
+    ImportOptions,
+    SourceReport,
+    import_paste,
+    import_path,
+    run_items,
+)
+from routerscope.services.importing import resolve_vendor as resolve_vendor_id
 from routerscope.services.ingest import ingest
-from routerscope.services.search import VENDOR_ALIASES
 from routerscope.storage import Store
-from routerscope.vendors.registry import default_registry
 
 _FORMAT_NAMES = ("auto", *FORMATS, "windows_terminal", "tabby", "iterm", "termius")
 
@@ -73,112 +65,10 @@ KIND_MAP: dict[str, SnapshotKind] = {
 
 def resolve_vendor(value: str | None, option: str = "--vendor") -> str | None:
     """Accept a vendor id or a short alias (``ios``, ``vrp``...); reject unknown vendors."""
-    if value is None:
-        return None
-    key = value.strip().lower()
-    vendor = VENDOR_ALIASES.get(key, key)
-    known = sorted(p.id for p in default_registry().all())
-    if vendor not in known:
-        raise CliError(f"{option}: unknown vendor {value!r}; known: {', '.join(known)}")
-    return vendor
-
-
-@dataclass(slots=True)
-class _Options:
-    fmt: str | None = None
-    tz: tzinfo | None = None
-    vendor: str | None = None
-    hostname: str | None = None
-    kind: SnapshotKind | None = None
-    command: str | None = None
-
-
-@dataclass(slots=True)
-class _SourceReport:
-    source: str
-    stored: int = 0
-    parsed: int = 0
-    errors: list[str] = field(default_factory=list)
-    skipped: str | None = None
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "source": self.source,
-            "stored": self.stored,
-            "parsed": self.parsed,
-            "errors": self.errors,
-            "skipped": self.skipped,
-        }
-
-
-def _file_items(path: Path, opts: _Options) -> Iterator[ImportItem]:
-    text, mtime = read_log_file(path, opts.tz)
-    registry = default_registry()
-    if opts.kind in (None, "session"):
-        parsed = parse_session_log(text, fmt=opts.fmt, tz=opts.tz, fallback=mtime)
-        if parsed.segments or opts.kind == "session":
-            source = Source(kind="session_log", uri=str(path), importer=parsed.format)
-            for item in session_items(parsed, source):
-                yield replace(
-                    item,
-                    hostname=opts.hostname or item.hostname,
-                    vendor=opts.vendor or item.vendor,
-                )
-            return
-    content = netprompt.normalize(text)
-    kind: SnapshotKind | None = opts.kind
-    if kind is None:
-        if looks_like_config(content, registry):
-            kind = "config"
-        elif opts.command:
-            kind = "command_output"
-    if kind is None or (kind == "command_output" and not opts.command):
-        raise ImportError_(
-            "neither a terminal log (no prompts) nor a configuration; "
-            "use --kind output --command CMD for the output of one command"
-        )
-    yield ImportItem(
-        content=content,
-        kind=kind,
-        captured_at=mtime,
-        source=Source(kind="file", uri=str(path), importer="file"),
-        hostname=opts.hostname or (config_hostname(content) if kind == "config" else None),
-        vendor=opts.vendor or registry.detect_vendor(content),
-        command=opts.command if kind == "command_output" else None,
-    )
-
-
-def _is_binary(path: Path) -> bool:
     try:
-        with path.open("rb") as handle:
-            head = handle.read(8000)
-    except OSError:
-        return True
-    if head.startswith((b"\xff\xfe", b"\xfe\xff")):  # UTF-16 text has NULs by design
-        return False
-    return b"\x00" in head
-
-
-def _walk(directory: Path) -> Iterator[Path]:
-    for root, dirs, files in os.walk(directory):
-        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
-        for name in sorted(files):
-            if not name.startswith("."):
-                yield Path(root) / name
-
-
-def _guard(items: Iterator[ImportItem], errors: list[str]) -> Iterator[ImportItem]:
-    """Turn an importer failure into a report entry instead of aborting the whole import."""
-    try:
-        yield from items
-    except (ImportError_, ValueError, OSError) as exc:
-        errors.append(str(exc) or type(exc).__name__)
-
-
-def _run(store: Store, label: str, items: Iterator[ImportItem]) -> _SourceReport:
-    errors: list[str] = []
-    result = ingest(store, _guard(items, errors))
-    return _SourceReport(label, result.stored, result.parsed, [*errors, *result.errors])
+        return resolve_vendor_id(value, option)
+    except ImportOptionError as exc:
+        raise CliError(str(exc)) from exc
 
 
 def import_command(
@@ -252,7 +142,7 @@ def import_command(
         raise CliError("--layout and --model-file only apply to --oxidized")
     if command and kind not in (None, Kind.output):
         raise CliError("--command only applies to --kind output")
-    opts = _Options(
+    opts = ImportOptions(
         fmt=None if fmt == "auto" else fmt,
         tz=parse_tz(tz),
         vendor=resolve_vendor(vendor),
@@ -263,10 +153,10 @@ def import_command(
     lo = parse_when(since, "--since") if since else None
     hi = parse_when(until, "--until", end_of_day=True) if until else None
 
-    reports: list[_SourceReport] = []
+    reports: list[SourceReport] = []
     with open_store(ctx, create=True) as store:
         for raw in paths or []:
-            reports.extend(_import_path(store, raw, opts))
+            reports.extend(_import_arg(store, raw, opts))
         if oxidized is not None:
             reports.append(_import_oxidized(store, oxidized, layout, model_file, lo, hi, opts))
         if rancid is not None:
@@ -274,10 +164,17 @@ def import_command(
             try:
                 items = RancidImporter(rancid, since=lo, until=hi).items()
             except ValueError as exc:  # pragma: no cover - constructor does not validate
-                reports.append(_SourceReport(label, errors=[str(exc)]))
+                reports.append(SourceReport(label, errors=[str(exc)]))
             else:
-                reports.append(_run(store, label, items))
+                reports.append(run_items(store, label, items))
     _report(reports, json)
+
+
+def _import_arg(store: Store, raw: str, opts: ImportOptions) -> list[SourceReport]:
+    if raw == "-":
+        text = decode_bytes(sys.stdin.buffer.read())
+        return [import_paste(store, text, opts, label="<stdin>")]
+    return import_path(store, raw, opts)
 
 
 def _import_oxidized(
@@ -287,8 +184,8 @@ def _import_oxidized(
     model_file: Path | None,
     lo: datetime | None,
     hi: datetime | None,
-    opts: _Options,
-) -> _SourceReport:
+    opts: ImportOptions,
+) -> SourceReport:
     label = f"oxidized {repo}"
     try:
         importer = OxidizedImporter(
@@ -300,49 +197,11 @@ def _import_oxidized(
             until=hi,
         )
     except (ImportError_, ValueError) as exc:
-        return _SourceReport(label, errors=[str(exc)])
-    return _run(store, label, importer.items())
+        return SourceReport(label, errors=[str(exc)])
+    return run_items(store, label, importer.items())
 
 
-def _import_path(store: Store, raw: str, opts: _Options) -> list[_SourceReport]:
-    if raw == "-":
-        return [_import_stdin(store, opts)]
-    path = Path(raw)
-    if path.is_dir():
-        reports: list[_SourceReport] = []
-        for file in _walk(path):
-            if _is_binary(file):
-                reports.append(_SourceReport(str(file), skipped="binary file"))
-                continue
-            rep = _run(store, str(file), _file_items(file, opts))
-            if rep.errors and rep.stored == 0:
-                rep = _SourceReport(str(file), skipped="; ".join(rep.errors))
-            reports.append(rep)
-        if not reports:
-            return [_SourceReport(str(path), errors=["no files found in the folder"])]
-        return reports
-    if not path.exists():
-        return [_SourceReport(str(path), errors=["no such file or folder"])]
-    return [_run(store, str(path), _file_items(path, opts))]
-
-
-def _import_stdin(store: Store, opts: _Options) -> _SourceReport:
-    text = decode_bytes(sys.stdin.buffer.read())
-    try:
-        importer = PasteImporter(
-            text,
-            hostname=opts.hostname,
-            vendor=opts.vendor,
-            kind=opts.kind,
-            command=opts.command,
-            tz=opts.tz,
-        )
-    except ValueError as exc:  # pragma: no cover - options are validated before
-        return _SourceReport("<stdin>", errors=[str(exc)])
-    return _run(store, "<stdin>", importer.items())
-
-
-def _report(reports: list[_SourceReport], as_json: bool) -> None:
+def _report(reports: list[SourceReport], as_json: bool) -> None:
     stored = sum(r.stored for r in reports)
     parsed = sum(r.parsed for r in reports)
     errors = sum(len(r.errors) for r in reports)
