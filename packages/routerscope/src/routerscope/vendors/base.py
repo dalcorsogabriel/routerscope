@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import lru_cache
 from typing import Protocol, runtime_checkable
 
 import netprompt
@@ -10,7 +11,13 @@ from pydantic import Field
 
 from routerscope.model import ParsedConfig, ParseResult, Snapshot
 from routerscope.model._base import Frozen
-from routerscope.vendors._detect import Marker, config_score
+from routerscope.vendors._detect import MAX_CHARS, Marker, config_score
+
+
+@lru_cache(maxsize=8)
+def _prompt_vendor(head: str) -> str | None:
+    """netprompt's vendor for the start of a text; cached because every plugin asks."""
+    return netprompt.detect_vendor(head)
 
 
 class SnippetIntent(Frozen):
@@ -80,7 +87,7 @@ class BaseVendorPlugin:
     config_markers: tuple[Marker, ...] = ()
 
     def detect(self, text: str) -> float:
-        if netprompt.detect_vendor(text) == self.id:
+        if _prompt_vendor(text[:MAX_CHARS]) == self.id:  # bounded, like config_score
             return 1.0
         return config_score(text, self.config_markers)
 

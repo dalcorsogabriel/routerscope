@@ -28,6 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The file, folder and paste import logic moved from the CLI into `routerscope.services.importing`, shared by the CLI and the web UI; behaviour is unchanged.
 
 ### Fixed
+- The fixture sanitizer now remaps (and `--check` flags) the AS number on the continuation line of a BGP peer row whose long IPv6 address wrapped, for IOS/XE, IOS-XR, VRP, Junos and OcNOS.
 - Plain configuration files of Cisco IOS/IOS-XE, IOS-XR, Huawei VRP, OcNOS and Junos are now recognised by their syntax, so they are parsed on import.
 - Nokia SR OS MD-CLI configs (braces and flat) are no longer skipped when importing a folder, and Nokia `system name` and indented VRP `sysname` set the device hostname.
 - Huawei VRP `display current-configuration` header lines no longer hide the `sysname`.
