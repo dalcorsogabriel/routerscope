@@ -13,6 +13,7 @@ from routerscope.storage.errors import (
     UnredactedDataError,
 )
 from routerscope.storage.migrate import Migration, latest_version, load_migrations, migrate
+from routerscope.storage.private import create_private_file
 from routerscope.storage.store import (
     DeviceSummary,
     Hit,
@@ -39,6 +40,7 @@ __all__ = [
     "Store",
     "UnknownSnapshotError",
     "UnredactedDataError",
+    "create_private_file",
     "latest_version",
     "load_migrations",
     "migrate",

@@ -14,7 +14,7 @@ from pathlib import Path
 import typer
 
 from routerscope.sanitize import redact_secrets
-from routerscope.storage import Store
+from routerscope.storage import Store, create_private_file
 
 __all__ = [
     "EXIT_CHANGES",
@@ -98,13 +98,6 @@ def default_db_path(
     return root / "routerscope" / DB_NAME
 
 
-def _create_private(path: Path) -> None:
-    """Create an empty database file readable by the current user only (where supported)."""
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
-    os.close(fd)
-
-
 @contextmanager
 def open_store(ctx: typer.Context, *, create: bool = False) -> Iterator[Store]:
     """Open the database (always with the secret redactor) and close it afterwards."""
@@ -116,7 +109,7 @@ def open_store(ctx: typer.Context, *, create: bool = False) -> Iterator[Store]:
                 f"no database at {path}",
                 hint="Import something first: routerscope import --help (or use --db PATH).",
             )
-        _create_private(path)
+        create_private_file(path)
     elif path.is_dir():
         raise CliError(f"{path} is a directory, not a database file")
     store = Store.open(path, redactor=redact_secrets)

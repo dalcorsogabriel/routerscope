@@ -89,6 +89,8 @@ class SourceReport:
     parsed: int = 0
     errors: list[str] = field(default_factory=list)
     skipped: str | None = None
+    snapshot_ids: list[str] = field(default_factory=list)
+    """Ids of what was stored (not part of :meth:`to_dict`)."""
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -193,7 +195,13 @@ def run_items(store: Store, label: str, items: Iterator[ImportItem]) -> SourceRe
     """Ingest ``items`` and report on them under ``label``."""
     errors: list[str] = []
     result = ingest(store, _guard(items, errors))
-    return SourceReport(label, result.stored, result.parsed, [*errors, *result.errors])
+    return SourceReport(
+        label,
+        result.stored,
+        result.parsed,
+        [*errors, *result.errors],
+        snapshot_ids=result.snapshot_ids,
+    )
 
 
 def _skip_if_nothing_stored(label: str, report: SourceReport) -> SourceReport:

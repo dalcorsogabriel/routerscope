@@ -45,11 +45,13 @@ def build_server(
     port: int = 8765,
     *,
     allow_remote: bool = False,
+    create: bool = False,
 ) -> uvicorn.Server:
     """A configured, not yet running uvicorn server for the database at ``db_path``.
 
     Raises :class:`NonLoopbackError` for a non-loopback ``host`` unless ``allow_remote``, and
-    ``FileNotFoundError`` when the database does not exist.
+    ``FileNotFoundError`` when the database does not exist (unless ``create``: then it is
+    created empty). Importing from the browser is off when the host is not loopback.
     """
     from routerscope.api import create_app
 
@@ -65,7 +67,7 @@ def build_server(
             "everything in the database",
             host,
         )
-    app = create_app(Path(db_path), port=port, check_host=not remote)
+    app = create_app(Path(db_path), port=port, check_host=not remote, create=create)
     config = uvicorn.Config(
         app, host=host, port=port, log_level="info", access_log=False, server_header=False
     )
@@ -79,9 +81,10 @@ def serve(
     open_browser: bool = True,
     *,
     allow_remote: bool = False,
+    create: bool = False,
 ) -> None:
     """Serve the UI for ``db_path`` until interrupted (Ctrl+C)."""
-    server = build_server(db_path, host, port, allow_remote=allow_remote)
+    server = build_server(db_path, host, port, allow_remote=allow_remote, create=create)
     url = _browser_url(host, port)
     if open_browser:
 
@@ -103,6 +106,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--db", required=True, type=Path, help="path of the routerscope database")
     parser.add_argument("--host", default="127.0.0.1", help="address to bind (default 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="port (default 8765)")
+    parser.add_argument(
+        "--create", action="store_true", help="create the database when it does not exist"
+    )
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser")
     parser.add_argument(
         "--allow-remote",
@@ -111,7 +117,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     try:
-        serve(args.db, args.host, args.port, not args.no_browser, allow_remote=args.allow_remote)
+        serve(
+            args.db,
+            args.host,
+            args.port,
+            not args.no_browser,
+            allow_remote=args.allow_remote,
+            create=args.create,
+        )
     except (NonLoopbackError, FileNotFoundError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

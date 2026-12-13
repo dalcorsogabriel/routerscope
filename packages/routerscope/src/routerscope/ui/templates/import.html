@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Import - routerscope{% endblock %}
+{% block content %}
+<h2>Import</h2>
+{% if not enabled %}
+<section class="error" role="alert">
+  <p>Importing from the browser is off: this server is reachable from the network (<code>--allow-remote</code>) and has no login. Import with the command line on the machine that runs it: <code>routerscope import PATH</code>.</p>
+</section>
+{% else %}
+<noscript><p class="error">Importing from the browser needs JavaScript. The command line works without it: <code>routerscope import PATH</code>.</p></noscript>
+<p class="hint">Everything stays on this machine. Passwords, keys and community strings are redacted before anything is stored, and nothing you upload is executed or kept as a file.</p>
+
+<form id="files-form" class="card" action="/import/files" method="post" enctype="multipart/form-data" hx-post="/import/files" hx-encoding="multipart/form-data" hx-target="#import-result" hx-swap="innerHTML" hx-indicator="#import-busy">
+  <div id="dropzone" class="dropzone">
+    <p><strong>Drop files or a folder here</strong></p>
+    <p class="hint">Terminal session logs (.log, .txt) and config backups (.cfg, .conf, .txt); anything that is text.</p>
+    <p class="actions">
+      <label class="button primary">Choose files<input class="visually-hidden" id="pick-files" type="file" name="files" multiple></label>
+      <label class="button">Choose a folder<input class="visually-hidden" id="pick-folder" type="file" name="files" webkitdirectory multiple></label>
+    </p>
+  </div>
+  <p class="hint">Up to {{ max_files }} files, {{ max_file }} each and {{ max_request }} in all per upload. Hidden files and binary files are skipped. For more, use <code>routerscope import PATH</code>.</p>
+</form>
+
+<form id="paste-form" class="card" action="/import/paste" method="post" hx-post="/import/paste" hx-target="#import-result" hx-swap="innerHTML" hx-indicator="#import-busy">
+  <h3>Or paste text</h3>
+  <label for="paste-text">Paste terminal output or a config</label>
+  <textarea id="paste-text" name="text" rows="10" spellcheck="false" autocomplete="off" placeholder="PE1#show run&#10;hostname PE1&#10;..."></textarea>
+  <div class="row">
+    <label>Hostname (optional) <input name="hostname" type="text" maxlength="255" autocomplete="off" spellcheck="false"></label>
+    <label>This is the output of command (optional) <input name="command" type="text" maxlength="1000" autocomplete="off" spellcheck="false" placeholder="show ip bgp summary"></label>
+  </div>
+  <p><button type="submit" class="button primary">Import pasted text</button> <span id="import-busy" class="busy" aria-hidden="true">importing...</span></p>
+  <p class="hint">Up to {{ max_paste }}. A paste with prompts is split into commands; a configuration is recognised by its content; give the command for a bare output.</p>
+</form>
+{% endif %}
+
+<div id="import-result" aria-live="polite">
+{% if view %}{% include "_import_result.html" %}{% endif %}
+</div>
+{% endblock %}

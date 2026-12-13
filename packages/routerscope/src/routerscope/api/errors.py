@@ -17,7 +17,7 @@ from routerscope.storage import (
     StorageError,
     UnknownSnapshotError,
 )
-from routerscope.ui.templates import render_error
+from routerscope.ui.templates import render, render_error
 
 __all__ = ["HttpError", "error_response", "install_error_handlers"]
 
@@ -43,6 +43,11 @@ def error_response(
         if position is not None:
             body["position"] = position
         return SafeJSONResponse({"error": body}, status_code=status)
+    if request.url.path.startswith("/import") and request.headers.get("hx-request") == "true":
+        # the page swaps this into its result area (see ``htmx:beforeSwap`` in app.js)
+        return render(
+            request, "_import_error.html", {"status": status, "message": message}, status=status
+        )
     return render_error(request, status, message)
 
 
@@ -58,7 +63,7 @@ def install_error_handlers(app: FastAPI) -> None:
         message = {404: "Not found", 405: "Method not allowed"}.get(exc.status_code, exc.detail)
         response = error_response(request, exc.status_code, str(message))
         if exc.status_code == 405:
-            response.headers["Allow"] = "GET"
+            response.headers["Allow"] = (exc.headers or {}).get("Allow", "GET")
         return response
 
     async def validation(request: Request, exc: Exception) -> Response:

@@ -9,8 +9,12 @@
 </form>
 {% endblock %}
 {% block content %}
+{% if empty and not searched %}
+{% include "_empty.html" %}
+{% else %}
 {% include "_help.html" %}
 <section id="results" aria-live="polite">
 {% include "_results.html" %}
 </section>
+{% endif %}
 {% endblock %}

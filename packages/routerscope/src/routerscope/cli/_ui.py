@@ -25,9 +25,10 @@ def ui_command(
         ),
     ] = False,
 ) -> None:
-    """Open the local web UI (search, results, history, diff) until Ctrl+C.
+    """Open the local web UI (search, results, history, diff, import) until Ctrl+C.
 
-    It listens on 127.0.0.1 only and never writes to the database.
+    It listens on 127.0.0.1 only. The database is created if it does not exist; files and
+    pasted text can be imported from the browser (not when --allow-remote is used).
 
     \b
     Example:
@@ -37,13 +38,18 @@ def ui_command(
 
     state = get_state(ctx)
     path = state.db if state.db is not None else default_db_path()
-    if not path.is_file():
-        raise CliError(
-            f"no database at {path}",
-            hint="Import something first: routerscope import --help (or use --db PATH).",
-        )
+    if path.is_dir():
+        raise CliError(f"{path} is a directory, not a database file")
     try:
-        serve(path, host=host, port=port, open_browser=not no_browser, allow_remote=allow_remote)
+        # a first run starts from an empty database: the UI imports from the browser
+        serve(
+            path,
+            host=host,
+            port=port,
+            open_browser=not no_browser,
+            allow_remote=allow_remote,
+            create=True,
+        )
     except NonLoopbackError as exc:
         raise CliError(str(exc)) from exc
     except OSError as exc:  # port in use, permission denied
