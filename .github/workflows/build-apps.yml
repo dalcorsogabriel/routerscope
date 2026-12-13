@@ -6,6 +6,13 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+  # also build when the packaging or the launcher changes, so a broken build shows up in the PR
+  pull_request:
+    paths:
+      - "packaging/**"
+      - ".github/workflows/build-apps.yml"
+      - "packages/routerscope/src/routerscope/app.py"
+      - "uv.lock"
 
 permissions:
   contents: read
