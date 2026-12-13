@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,9 @@ def test_ui_starts_from_an_empty_database_on_a_first_run(
 def test_ui_refuses_a_directory_as_database(rs: Any, tmp_path: Path) -> None:
     result = rs.runner.invoke(app, ["--db", str(tmp_path), "ui"])
     assert result.exit_code == 2
-    assert "is a directory" in result.stderr
+    # Typer may reject it itself (a rich, wrapped and colored usage box) before the command runs
+    plain = re.sub(r"\x1b\[[0-9;]*m|[\u2500-\u257f]|\s+", "", result.stderr)
+    assert "isadirectory" in plain
 
 
 def test_ui_refuses_non_loopback_hosts(rs: Any) -> None:
