@@ -33,6 +33,9 @@ dependencies = [
 [project.scripts]
 routerscope = "routerscope.cli:main"
 
+[project.gui-scripts]
+routerscope-app = "routerscope.app:main"
+
 [project.urls]
 Homepage = "https://github.com/dalcorsogabriel/routerscope"
 Issues = "https://github.com/dalcorsogabriel/routerscope/issues"
