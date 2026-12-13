@@ -87,6 +87,8 @@ _BGP_ROW = re.compile(
 _IP = r"(?:(?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]*:[0-9a-fA-F:]+)(?:%\S+)?"
 _PEER_HEADER = re.compile(r"^\s*(?:(?:Neighbor|Peer)\b.*\bAS\b|AS\s+PktRcvd)")
 _PEER_ROW = re.compile(rf"^\s*(?:{_IP}\s+)?(?:\d\s+)?(?P<asn>\d{{1,10}})(?=\s+\d+\s+\d+\s)")
+# a peer row whose long (IPv6) address wrapped: no address on the line, only "V  AS  Rcvd ..."
+_PEER_WRAPPED = re.compile(r"^\s+[\w-]{1,10}\s+(?P<asn>\d{1,10})(?=\s+\d+\s+\d+(?:\s|$))")
 # "10.1.1.1  4  15169  100  100 ..." (version column, then the AS), with or without a header
 _PEER_ROW_V = re.compile(rf"^\s*{_IP}\s+[46]\s+(?P<asn>\d{{1,10}})(?=\s+\d+\s+\d+(?:\s|$))")
 _BGP_HEADER = re.compile(r"^\s*(?:Network|Prefix)\b.*?(?P<p>Path/Ogn|AS[ -]?Path|Path)\s*$")
@@ -165,6 +167,8 @@ def iter_asn_spans(text: str) -> list[AsnSpan]:
             peer_has_v = re.search(r"\bV\b", body) is not None
         elif peer_table and not peer_has_v and (pm := _PEER_ROW.match(body)):
             add(off, pm)
+        elif peer_table and peer_has_v and (wm := _PEER_WRAPPED.match(body)):
+            add(off, wm)
         if path_col is None and (rm := _BGP_ROW.match(body)) is not None:
             # no header to tell the metric/local-pref/weight columns apart: skip the first number
             digits = list(_DIGITS.finditer(body, rm.start("p"), rm.end("p")))

@@ -50,7 +50,8 @@ lines continued with a trailing backslash, Junos `| display xml|json`, secret-co
 names in preambles (`... by USER`), logs, prompts, `ssh` commands and `show users` tables, neighbor
 host names in CDP/LLDP/IS-IS/RouterOS tables, Huawei `header` blocks, Junos `message`/`annotate`,
 SR OS `motd`, RouterOS `;;;` comments, certificate names, BarCode/CLEI/chassis IDs and AS numbers
-in community, RPL, regex and headerless table contexts.
+in community, RPL, regex and headerless table contexts, and the AS column of a BGP peer row that
+wrapped onto a continuation line (long IPv6 peer address).
 
 Known gaps, so review the output (each has a case in
 `packages/routerscope/tests/sanitize/test_review2_corpus.py`):

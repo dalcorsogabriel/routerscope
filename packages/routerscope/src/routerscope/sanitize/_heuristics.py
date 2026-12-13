@@ -404,6 +404,40 @@ def message_text(text: str) -> Iterator[Hit]:
             yield "freetext", m.start("v"), value, "heuristic: message/comment text"
 
 
+_PEER_HDR = re.compile(r"^\s*(?:Neighbor|Peer)\b.*(?<!\S)AS#?(?=\s|$)")
+_NUMERIC = re.compile(r"\d{1,10}$")
+
+
+def wrapped_peer_asns(text: str) -> Iterator[Hit]:
+    """A public-looking number in the AS column of a peer row that wrapped onto its own line.
+
+    In a BGP peer table the long address sits alone on a line and the rest of the row is
+    indented below it, with no address and no keyword. Counted by position: the AS is the first
+    or second token (a version/speaker column may come first) when two more numbers follow.
+    """
+    in_table = False
+    skip = 0  # columns between the peer address and the AS (version, speaker)
+    pos = 0
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        start, pos = pos, pos + len(line)
+        if not body.strip():
+            in_table = False
+        elif _PEER_HDR.match(body):
+            in_table = True
+            words = body.split()
+            skip = max(next(i for i, w in enumerate(words) if w.upper() in ("AS", "AS#")) - 1, 0)
+        elif in_table and body[0] in " \t":
+            toks = [(m.start(), m.group()) for m in re.finditer(r"\S+", body)]
+            if len(toks) < skip + 3 or any(c in t for _, t in toks[:skip] for c in ".:"):
+                continue
+            at, tok = toks[skip]
+            if _NUMERIC.match(tok) and all(_NUMERIC.match(t) for _, t in toks[skip + 1 : skip + 3]):
+                n = int(tok)
+                if (1 <= n <= 64495 and n != 23456) or 131072 <= n <= 4199999999:
+                    yield "asn", start + at, tok, "heuristic: AS column of a wrapped peer row"
+
+
 def all_hits(text: str) -> Iterator[Hit]:
     yield from secret_keywords(text)
     yield from user_names(text)
@@ -415,3 +449,4 @@ def all_hits(text: str) -> Iterator[Hit]:
     yield from eui64_interface_ids(text)
     yield from serial_numbers(text)
     yield from free_text(text)
+    yield from wrapped_peer_asns(text)
