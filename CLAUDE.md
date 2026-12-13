@@ -38,7 +38,7 @@ Python 3.12+, uv workspace, hatchling, ruff, mypy --strict, pytest + hypothesis,
 Feature branch → small Conventional Commits → PR to `main` (even solo) → CI green → merge **locally** (`git merge --no-ff <branch>`, then `git push origin main`; never the GitHub merge button or `gh pr merge`, which author commits with the profile's real name); close issues via PR; update CHANGELOG and docs per feature; ADR for significant decisions.
 
 ## Decisions
-- ADR 0001 (ADRs), ADR 0002 (license, uv workspace, tooling), ADR 0003 (config tree parser), ADR 0004 (web UI: FastAPI + Jinja2 + vendored HTMX, no Node toolchain).
+- ADR 0001 (ADRs), ADR 0002 (license, uv workspace, tooling), ADR 0003 (config tree parser), ADR 0004 (web UI: FastAPI + Jinja2 + vendored HTMX, no Node toolchain), ADR 0006 (desktop launcher, console builds, PyInstaller one-folder).
 - Public visibility is switched by the maintainer by hand (a local safety hook blocks it for Claude).
 - Commits use the repo-local identity `dalcorsogabriel` + GitHub noreply e-mail (no real name). Check `git log --format='%an %cn'` before every push.
 - `netcmd-safety` is allowlist-based and fails closed: control characters (Tab included), non-ASCII lookalikes and backslashes are never safe; RouterOS reads need known menus, a read verb and exact-name parameters. Cases are from documented CLI behaviour, not real devices yet.

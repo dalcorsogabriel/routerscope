@@ -22,7 +22,9 @@ Network engineers lose minutes every day scrolling terminal history, grepping co
 
 ## Quickstart
 
-Not on PyPI yet: install from a clone of this repository (Python 3.12+).
+**No Python needed:** download the experimental, unsigned desktop app (Windows, macOS, Linux) and double-click `routerscope-app`; see [docs/install.md](docs/install.md).
+
+Or from source. Not on PyPI yet: install from a clone of this repository (Python 3.12+).
 
 ```sh
 git clone https://github.com/dalcorsogabriel/routerscope && cd routerscope

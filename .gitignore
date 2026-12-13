@@ -58,3 +58,4 @@ desktop.ini
 .idea/
 .vscode/*
 !.vscode/extensions.json
+dist-app/

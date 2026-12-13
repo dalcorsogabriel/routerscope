@@ -22,6 +22,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - ADR 0004: the web UI is server-rendered with FastAPI, Jinja2 and vendored HTMX (no Node.js toolchain).
 - Local web UI (`routerscope ui`): search as you type, snapshot view with line anchors and device history, semantic and config diff, device list, read-only JSON API; loopback only, Host check, strict CSP, vendored htmx 2.0.11 (#38).
 - `asn:` also finds peers in BGP summary tables and AS paths: ASNs of parsed BGP peers are indexed at their lines, and `AS path:` lists are extracted.
+- Desktop launcher `routerscope-app` (`python -m routerscope.app`): creates the per-user database, picks a free loopback port, opens the browser when the server is ready, single instance per database, startup errors in a native message box and a log file (ADR 0006).
+- Standalone apps (PyInstaller one-folder, unsigned): Windows zip and Inno Setup installer, macOS arm64 and Linux x64 tar.gz, built and smoke-tested by the `Build apps` workflow; `packaging/build.py` builds them locally. New `docs/install.md`.
 
 ### Fixed
 - Plain configuration files of Cisco IOS/IOS-XE, IOS-XR, Huawei VRP, OcNOS and Junos are now recognised by their syntax, so they are parsed on import.
