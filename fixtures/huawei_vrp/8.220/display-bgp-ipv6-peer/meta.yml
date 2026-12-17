@@ -1,0 +1,12 @@
+platform: NE8000 M8
+os_version: VRP 8.220
+command: display bgp ipv6 peer
+captured: 2026-02-14
+mode: screen-length 0 temporary
+provenance: reconstructed
+notes: >-
+  Output reconstructed from the documented VRP 8.x layout of
+  `display bgp ipv6 peer` (no device was available), then run through
+  tools/sanitize_fixture.py and hand-checked. The peer ASN on the wrapped
+  row was hand-mapped to a documentation ASN because the sanitizer does not
+  remap ASNs on continuation lines.

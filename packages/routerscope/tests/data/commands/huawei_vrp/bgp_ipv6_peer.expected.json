@@ -1,0 +1,67 @@
+{
+  "snapshot_id": "0000000000000000000000000000000000000000000000000000000000000001",
+  "command": "display bgp ipv6 peer",
+  "vendor": "huawei_vrp",
+  "objects": [
+    {
+      "kind": "bgp_peer",
+      "ref": {
+        "snapshot_id": "0000000000000000000000000000000000000000000000000000000000000001",
+        "line_start": 7,
+        "line_end": 7
+      },
+      "peer": "2001:db8::2",
+      "remote_as": 64499,
+      "local_as": 64496,
+      "address_families": [],
+      "state": "Established",
+      "import_policies": [],
+      "export_policies": []
+    },
+    {
+      "kind": "bgp_peer",
+      "ref": {
+        "snapshot_id": "0000000000000000000000000000000000000000000000000000000000000001",
+        "line_start": 8,
+        "line_end": 8
+      },
+      "peer": "2001:db8::3",
+      "remote_as": 64497,
+      "local_as": 64496,
+      "address_families": [],
+      "state": "Idle",
+      "import_policies": [],
+      "export_policies": []
+    },
+    {
+      "kind": "bgp_peer",
+      "ref": {
+        "snapshot_id": "0000000000000000000000000000000000000000000000000000000000000001",
+        "line_start": 9,
+        "line_end": 10
+      },
+      "peer": "2001:db8:1:1111:2222:3333:4444:5555",
+      "remote_as": 65536,
+      "local_as": 64496,
+      "address_families": [],
+      "state": "Established",
+      "import_policies": [],
+      "export_policies": []
+    },
+    {
+      "kind": "bgp_peer",
+      "ref": {
+        "snapshot_id": "0000000000000000000000000000000000000000000000000000000000000001",
+        "line_start": 11,
+        "line_end": 11
+      },
+      "peer": "2001:db8::5",
+      "remote_as": 64498,
+      "local_as": 64496,
+      "address_families": [],
+      "state": "Active",
+      "import_policies": [],
+      "export_policies": []
+    }
+  ]
+}
